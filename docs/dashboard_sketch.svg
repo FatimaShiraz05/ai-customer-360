@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 800" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <title>AI Customer 360: dashboard sketch (wireframe)</title>
+  <style>
+    .frame { fill: #ffffff; stroke: #555; stroke-width: 1.5; }
+    .box { fill: #f1f1f1; stroke: #888; stroke-width: 1; }
+    .dash { fill: none; stroke: #888; stroke-width: 1; stroke-dasharray: 5 4; }
+    .h { font-size: 18px; font-weight: 600; fill: #222; }
+    .t { fill: #333; }
+    .s { font-size: 11px; fill: #666; }
+    .note { font-size: 12px; fill: #1f5fbf; }
+    .bar { fill: #bdbdbd; }
+  </style>
+  <rect width="1240" height="800" fill="#fafafa"/>
+  <text x="20" y="32" class="h">Dashboard sketch: what each screen answers, before any styling</text>
+  <text x="20" y="54" class="s">Wireframe for phase 1. Blue notes = the question a box answers and who may see it. The built app follows this layout (see docs/screenshots).</text>
+
+  <!-- ============ Screen 1: Executive overview ============ -->
+  <rect x="20" y="72" width="590" height="700" class="frame"/>
+  <rect x="20" y="72" width="590" height="34" class="box"/>
+  <text x="32" y="94" class="t">AI Customer 360  |  Demo badge   ·   Org switcher ▾   ·   User · role   ·   Sign out</text>
+  <text x="32" y="128" class="t">Overview · Customers · Activity · AI insights · Recommendations · Integrations · Security</text>
+  <text x="32" y="160" class="h">1. Executive overview</text>
+  <rect x="440" y="144" width="150" height="26" class="box"/><text x="450" y="162" class="t">Segment: All ▾</text>
+  <rect x="32" y="178" width="566" height="24" class="dash"/>
+  <text x="42" y="195" class="s">Freshness line: data as of · last CRM sync ✓ · stale banner if no sync in 24 h</text>
+
+  <g>
+    <rect x="32" y="212" width="178" height="84" class="box"/><text x="42" y="232" class="s">Sales, last 90 days</text><text x="42" y="258" class="h">RM 1,0xx,xxx</text><text x="42" y="280" class="s">▼ x% vs previous 90 days</text>
+    <rect x="226" y="212" width="178" height="84" class="box"/><text x="236" y="232" class="s">Buying customers, 90 d</text><text x="236" y="258" class="h">1xx</text><text x="236" y="280" class="s">of N customers</text>
+    <rect x="420" y="212" width="178" height="84" class="box"/><text x="430" y="232" class="s">High churn-risk</text><text x="430" y="258" class="h">x</text><text x="430" y="280" class="s">of N scored · "estimate"</text>
+    <rect x="32" y="306" width="178" height="70" class="box"/><text x="42" y="326" class="s">Negative messages, 90 d</text><text x="42" y="352" class="h">x of N</text>
+    <rect x="226" y="306" width="178" height="70" class="box"/><text x="236" y="326" class="s">Cases open &gt; 7 days</text><text x="236" y="352" class="h">xx</text>
+    <rect x="420" y="306" width="178" height="70" class="dash"/><text x="430" y="330" class="s">Every tile: ▸ Definition &amp; source</text><text x="430" y="348" class="s">(meaning, source, window,</text><text x="430" y="364" class="s">updated time)</text>
+  </g>
+  <text x="32" y="396" class="note">Q: Is the business healthy, and can I trust the number? (manager, executive, analyst)</text>
+
+  <rect x="32" y="408" width="566" height="150" class="box"/>
+  <text x="42" y="428" class="t">Monthly sales (12 months; current month lighter, "not finished")</text>
+  <g class="bar">
+    <rect x="52" y="478" width="30" height="64"/><rect x="92" y="470" width="30" height="72"/><rect x="132" y="484" width="30" height="58"/>
+    <rect x="172" y="474" width="30" height="68"/><rect x="212" y="488" width="30" height="54"/><rect x="252" y="482" width="30" height="60"/>
+    <rect x="292" y="490" width="30" height="52"/><rect x="332" y="486" width="30" height="56"/><rect x="372" y="492" width="30" height="50"/>
+    <rect x="412" y="498" width="30" height="44"/><rect x="452" y="488" width="30" height="54"/><rect x="492" y="512" width="30" height="30" opacity="0.5"/>
+  </g>
+  <line x1="42" y1="542" x2="588" y2="542" stroke="#888"/>
+
+  <rect x="32" y="570" width="276" height="120" class="box"/>
+  <text x="42" y="590" class="t">Message sentiment by month</text>
+  <text x="42" y="610" class="s">negative · neutral · positive (stacked)</text>
+  <text x="42" y="632" class="s">Top complaint themes, 90 days:</text>
+  <text x="42" y="650" class="s">delivery late · price · quality ...</text>
+  <rect x="322" y="570" width="276" height="120" class="box"/>
+  <text x="332" y="590" class="t">Segments (table)</text>
+  <text x="332" y="612" class="s">segment | customers | high | medium |</text>
+  <text x="332" y="628" class="s">inactive | avg churn estimate</text>
+  <text x="332" y="660" class="s">[Export CSV: aggregates only, audited]</text>
+  <text x="32" y="712" class="note">Q: Where is it going wrong, and which segment? Charts and table come from the</text>
+  <text x="32" y="728" class="note">curated KPI views (local or Snowflake). No customer names on this screen.</text>
+  <text x="32" y="752" class="s">States: loading skeleton · empty ("no data for this segment") · error with retry · partial-data banner</text>
+
+  <!-- ============ Screen 2: Customer profile ============ -->
+  <rect x="630" y="72" width="590" height="700" class="frame"/>
+  <rect x="630" y="72" width="590" height="34" class="box"/>
+  <text x="642" y="94" class="t">Same header and navigation</text>
+  <text x="642" y="134" class="h">2. Customer profile</text>
+  <text x="642" y="156" class="s">Opened from Customers (search, segment, owner, risk filters, paging) · support agents: assigned customers only</text>
+
+  <rect x="642" y="168" width="566" height="70" class="box"/>
+  <text x="652" y="190" class="t">Kopi Example Cafe (A0099) · Cafe · Kuala Lumpur · owner: Sales rep</text>
+  <text x="652" y="212" class="s">Last order · orders 90 d · sales 90 d · open cases   ·   [Open in Dynamics 365 ↗]</text>
+  <text x="652" y="230" class="s">CRM status active/inactive · synced at ...</text>
+
+  <rect x="642" y="250" width="276" height="160" class="box"/>
+  <text x="652" y="270" class="t">Churn risk: HIGH (0.8)</text>
+  <text x="652" y="290" class="s">"Estimate for the next 90 days, not a fact"</text>
+  <text x="652" y="314" class="s">Why (signals):</text>
+  <text x="652" y="332" class="s">· no order for 60 days (usual: 14)</text>
+  <text x="652" y="350" class="s">· 3 negative messages in 30 days</text>
+  <text x="652" y="368" class="s">· sales down 40% vs before</text>
+  <text x="652" y="396" class="s">model version · scored at</text>
+
+  <rect x="932" y="250" width="276" height="160" class="box"/>
+  <text x="942" y="270" class="t">AI brief  [Generate]</text>
+  <text x="942" y="292" class="s">• Code: "Spent RM x in 90 days" [order]</text>
+  <text x="942" y="310" class="s">• AI: "Complained about late delivery"</text>
+  <text x="952" y="326" class="s">[case CAS-1234 ↗]</text>
+  <text x="942" y="348" class="s">Each line tagged AI or code, with its source.</text>
+  <text x="942" y="366" class="s">Lines that fail the checks are dropped.</text>
+  <text x="942" y="396" class="s">[Flag as wrong]</text>
+
+  <rect x="642" y="422" width="566" height="120" class="box"/>
+  <text x="652" y="442" class="t">Timeline: orders · cases (sentiment, intent, confidence) · activities</text>
+  <text x="652" y="464" class="s">2026-12-02  Case CAS-1234  negative (0.91) · intent: delivery  · open</text>
+  <text x="652" y="482" class="s">2026-11-20  Order  RM 1,240</text>
+  <text x="652" y="500" class="s">2026-11-18  Call  "Follow-up on price"</text>
+  <text x="652" y="526" class="s">Low-confidence labels marked "low" (under 50%)</text>
+
+  <rect x="642" y="554" width="566" height="96" class="box"/>
+  <text x="652" y="574" class="t">Recommendation: "Call this week about delivery delays"</text>
+  <text x="652" y="594" class="s">Rationale + evidence links · [Accept → task with owner and due date] · [Dismiss with reason]</text>
+  <text x="652" y="612" class="s">Only inside this organization; every decision audited</text>
+
+  <text x="642" y="676" class="note">Q: What is happening with this customer, why might they leave, and what</text>
+  <text x="642" y="692" class="note">should I do next? (sales manager; support agent for assigned customers)</text>
+  <text x="642" y="716" class="s">Every view of this page is written to the audit log.</text>
+  <text x="642" y="734" class="s">Another org's customer number gives the same 404 as "not found".</text>
+  <text x="642" y="752" class="s">Admin screens (Integrations, Security, Settings): see the role matrix in the README.</text>
+</svg>

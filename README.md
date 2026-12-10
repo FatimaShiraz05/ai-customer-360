@@ -305,6 +305,7 @@ fictional data and not for real use; production would move the app tables to a m
   recommendations and briefs made from them. ERP orders stay, keyed only by account number.
 * **Backups:** `python backup.py` (verified, newest 14 kept); `python backup.py --restore FILE`. Runbook with severities,
   contacts and playbooks: [docs/OPERATIONS.md](docs/OPERATIONS.md).
+* Dashboard sketch (phase 1 wireframe: what each screen answers and who sees it): [docs/dashboard_sketch.svg](docs/dashboard_sketch.svg).
 * Demo walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). Risks and mitigations: [docs/RISK_REGISTER.md](docs/RISK_REGISTER.md).
 
 ## What is real and what is simulated
