@@ -276,7 +276,10 @@ app database (they need 90-day windows); `test_kpis_reconcile_with_raw_data` che
 
 ### AWS staging
 
-Everything in [`aws/`](aws). Nothing here has been deployed yet; it needs an AWS account.
+Everything in [`aws/`](aws). **Deployed on 11 Dec 2026** to `ap-southeast-1` (Singapore) as stack `c360-staging`, from
+the CloudShell in the AWS console (no local AWS CLI). Checked live: health 200, pages served with the CSP header,
+`/api/customers` without a token 401, the passwordless dev login 404, the Firebase config served, a manual run of the
+daily retention event (`{"ok": true}`), and the USD 5 monthly budget in place. The staging URL is shared on request.
 
 1. `npm run build` in `frontend/`, then `python aws/build_lambda.py` makes `dist/lambda.zip` (Linux wheels fetched with
    pip, no Docker; a fresh fictional database). A ready-made zip is attached to each GitHub release. Real people are let
