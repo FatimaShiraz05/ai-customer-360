@@ -31,6 +31,14 @@ _prepare()
 
 from mangum import Mangum  # noqa: E402
 
-from app import app  # noqa: E402
+import app as _app  # noqa: E402
 
-handler = Mangum(app, lifespan="off")
+_http = Mangum(_app.app, lifespan="off")
+
+
+def handler(event, context):
+    """HTTP requests from API Gateway, plus the daily EventBridge schedule {"c360_task": "retention"}."""
+    if isinstance(event, dict) and event.get("c360_task") == "retention":
+        from c360 import retention
+        return {"ok": True, "purged": retention.purge(_app.con)}
+    return _http(event, context)

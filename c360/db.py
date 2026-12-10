@@ -1,6 +1,7 @@
 """App database (SQLite in this demo). Every customer table carries org_id (the tenant boundary).
 
-Audit events are append-only: SQLite triggers refuse UPDATE and DELETE on audit_events.
+Audit events are append-only: SQLite triggers refuse UPDATE, and refuse DELETE of any row younger than 365 days
+(the retention job in c360/retention.py may only remove rows older than that).
 """
 import sqlite3
 from pathlib import Path
@@ -51,7 +52,10 @@ CREATE TABLE IF NOT EXISTS settings (org_id TEXT NOT NULL, key TEXT NOT NULL, va
 CREATE TABLE IF NOT EXISTS audit_events (event_id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, actor TEXT, org_id TEXT,
     action TEXT NOT NULL, resource TEXT, outcome TEXT NOT NULL, detail TEXT);
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
-CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
+DROP TRIGGER IF EXISTS audit_no_delete;
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_events
+    WHEN old.ts >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-365 days')
+    BEGIN SELECT RAISE(ABORT, 'audit log is append-only (rows younger than 365 days cannot be removed)'); END;
 
 -- Curated KPI views: the same shape and logic as snowflake/03_curated_views.sql (aggregates only, by org_id and segment).
 DROP VIEW IF EXISTS kpi_monthly_sales;

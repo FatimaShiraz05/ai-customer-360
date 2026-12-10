@@ -57,6 +57,8 @@ def test_staging_settings_are_safe():
     assert t["AppSecret"]["Properties"]["GenerateSecretString"]["GenerateStringKey"] == "token_secret"
     assert t["LogGroup"]["Properties"]["RetentionInDays"] == 30
     assert t["Stage"]["Properties"]["DefaultRouteSettings"]["ThrottlingRateLimit"] <= 10
+    rule = t["RetentionSchedule"]["Properties"]
+    assert rule["ScheduleExpression"].startswith("cron(") and json.loads(rule["Targets"][0]["Input"]) == {"c360_task": "retention"}
     assert t["ErrorAlarm"]["Properties"]["AlarmActions"] and t["Budget"]["Type"] == "AWS::Budgets::Budget"
 
 
@@ -115,6 +117,7 @@ out["no_token"] = r["statusCode"]
 r = lambda_handler.handler(event("/overview/"), None)
 out["page"] = [r["statusCode"], r["headers"].get("content-security-policy", ""), "<html" in (r.get("body") or "")]
 out["db"] = os.path.exists(os.environ["C360_DB"])
+out["retention"] = lambda_handler.handler({"c360_task": "retention"}, None)
 print(json.dumps(out))
 """
 
@@ -137,6 +140,7 @@ def test_lambda_handler_serves_api_and_pages(tmp_path, demo_db):
     assert out["dev_login"] == 404 and out["no_token"] == 401                 # no passwordless login on AWS
     assert out["page"][0] == 200 and "frame-ancestors 'none'" in out["page"][1] and out["page"][2]
     assert out["db"]                                                         # seed copied to the writable path
+    assert out["retention"]["ok"] and "org-a" in out["retention"]["purged"]  # the daily schedule's event
 
 
 def test_staging_refuses_to_start_without_firebase_or_shared_secret(tmp_path, demo_db):

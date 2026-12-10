@@ -563,7 +563,7 @@ def integrations(c: Ctx = Depends(ctx)):
                     "tables": {t: cols for t, cols in crm_sync.TABLES.items()}},
             "erp": {"type": "CSV order import (synthetic)", "rows": con.execute("SELECT COUNT(*) FROM orders WHERE org_id=?", (c.org_id,)).fetchone()[0]},
             "warehouse": warehouse_status(),
-            "checkpoints": rows("SELECT table_name, last_modified FROM sync_checkpoints WHERE org_id=?", c.org_id),
+            "checkpoints": rows("SELECT table_name, last_modified FROM sync_checkpoints WHERE org_id=? AND table_name NOT LIKE '%#delta'", c.org_id),
             "runs": runs, "can_run": can(c.role, "run_sync"), "freshness": freshness(c.org_id)}
 
 
@@ -582,7 +582,7 @@ def warehouse_status():
 
 
 class SyncReq(BaseModel):
-    simulate: str = Field("none", pattern="^(none|throttle|table_down|bad_secret)$")
+    simulate: str = Field("none", pattern="^(none|throttle|table_down|bad_secret|crm_delete)$")
 
 
 _CRM_CACHE = {}
@@ -592,9 +592,14 @@ _CRM_CACHE = {}
 def sync_now(body: SyncReq, c: Ctx = Depends(ctx)):
     """Runs an incremental sync against this org's FAKE Dataverse. 'simulate' injects a failure for the demo."""
     c.require("run_sync", "dataverse")
-    if c.org_id not in _CRM_CACHE:
-        _CRM_CACHE[c.org_id] = synthetic.generate_org(c.org_id)["crm"]
-    with FakeDataverse(copy.deepcopy(_CRM_CACHE[c.org_id]), page_size=100) as fake:
+    if c.org_id not in _CRM_CACHE:                       # the fake CRM's state, kept across syncs (deletions persist)
+        _CRM_CACHE[c.org_id] = {"tables": synthetic.generate_org(c.org_id)["crm"], "version": 0, "deleted": {}}
+    state = _CRM_CACHE[c.org_id]
+    with FakeDataverse(copy.deepcopy(state["tables"]), page_size=100) as fake:
+        fake.version, fake.deleted = state["version"], copy.deepcopy(state["deleted"])
+        if body.simulate == "crm_delete":                 # a CRM user deletes the newest customer record
+            victim = max(fake.tables["accounts"], key=lambda r: r.get("accountnumber") or "")
+            fake.delete("accounts", victim["accountid"])
         if body.simulate == "throttle":
             fake.fault_plan = [("incidents", 429), ("incidents", 429), ("contacts", 503)]
         if body.simulate == "table_down":
@@ -602,6 +607,7 @@ def sync_now(body: SyncReq, c: Ctx = Depends(ctx)):
         reader = crm_sync.DataverseReader(fake.url, fake.token_url, "c360-demo-app",
                                           "not-the-secret" if body.simulate == "bad_secret" else fake.secret, page_size=100)
         run = crm_sync.run_sync(con, c.org_id, reader, triggered_by=c.user_id)
+        state.update(tables=fake.tables, version=fake.version, deleted=fake.deleted)
     audit(con, c.user_id, c.org_id, "run_sync", "dataverse", run["status"], {"simulate": body.simulate, "retries": run["retries"]})
     run["counts"], run["errors"] = json.loads(run["counts"] or "{}"), json.loads(run["errors"] or "{}")
     return run

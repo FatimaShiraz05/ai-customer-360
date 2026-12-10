@@ -41,11 +41,14 @@ function Integrations() {
             <p className="small muted">Reads changes from the simulated Dataverse API. You can inject a failure to see how it is handled.</p>
             <form className="row" onSubmit={e => { e.preventDefault(); sync(String(new FormData(e.currentTarget).get("simulate"))); }}>
               <select name="simulate" aria-label="Simulate"><option value="none">Normal</option><option value="throttle">CRM throttling (429/503)</option>
-                <option value="table_down">One table failing</option><option value="bad_secret">Wrong client secret</option></select>
+                <option value="table_down">One table failing</option><option value="bad_secret">Wrong client secret</option>
+                <option value="crm_delete">A customer is deleted in the CRM</option></select>
               <button disabled={busy}>{busy ? "Syncing…" : "Sync now"}</button>
             </form>
             <div aria-live="polite">
-              {res && <p><Chip cls={res.status} /> {res.retries} retries. {Object.keys(res.errors).length ? "Errors: " + fmt(res.errors, ": ", "; ") : "No errors."}</p>}
+              {res && <p><Chip cls={res.status} /> {res.retries} retries. {Object.keys(res.errors).length ? "Errors: " + fmt(res.errors, ": ", "; ") : "No errors."}
+                {Object.keys(res.counts || {}).some(k => k.endsWith("_deleted")) &&
+                  " Removed because deleted in the CRM: " + Object.entries<any>(res.counts).filter(([k]) => k.endsWith("_deleted")).map(([k, v]) => `${k.replace("_deleted", "")} ${v}`).join(", ") + "."}</p>}
               <ErrorBox error={syncErr} />
             </div>
           </> : <p className="muted">Only the platform admin can start a sync.</p>}

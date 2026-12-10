@@ -61,7 +61,7 @@ def main(path=DB):
             con.executemany("INSERT INTO settings VALUES (?,?,?)", [
                 (org_id, "nlp_model", nlp.BASELINE_VERSION), (org_id, "stale_after_hours", "24"),
                 (org_id, "retention_days_briefs", "90"), (org_id, "retention_days_audit", "365"),
-                (org_id, "retention_days_crm_copy", "until removed from CRM + 30")])
+                (org_id, "retention_days_crm_copy", "removed at the next sync after deletion in the CRM")])
     model = nlp.Baseline()
     (ROOT / "reports").mkdir(exist_ok=True)
     for org_id in synthetic.ORGS:

@@ -4,6 +4,9 @@ It imitates the read-only parts the adapter uses:
 - POST /token (client credentials; wrong secret -> 401)
 - GET /api/data/v9.2/<table>?$select=a,b&$filter=modifiedon gt <iso>
   with the "Prefer: odata.maxpagesize=N" header and @odata.nextLink paging
+- change tracking: "Prefer: odata.track-changes" adds an @odata.deltaLink ($deltatoken) on the last page; a later GET
+  with that $deltatoken returns the records deleted since then as {"@odata.context": ".../$deletedEntity", "id": ...}
+  (tests and the demo delete records with fake.delete(table, id))
 - POST/PATCH/DELETE on tables -> 405 (the adapter never writes)
 Faults can be planned for tests: fault_plan = [("incidents", 429), ("contacts", 503), ...]
 are used once each, in order, on the next matching GET; broken_tables always return 500.
@@ -25,9 +28,22 @@ class FakeDataverse:
         self.fault_plan = []
         self.broken_tables = set()
         self.calls = []
+        self.version = 0                         # change-tracking version; delta tokens are versions
+        self.deleted = {}                        # table -> [(version, id)]
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self.url = f"http://127.0.0.1:{self.server.server_port}"
         self.token_url = self.url + "/token"
+
+    PK = {"accounts": "accountid", "contacts": "contactid", "opportunities": "opportunityid",
+          "incidents": "incidentid", "activitypointers": "activityid", "systemusers": "systemuserid"}
+
+    def delete(self, table, record_id):
+        """Delete a record in the fake CRM (as a CRM user would) and log it for change tracking."""
+        before = len(self.tables[table])
+        self.tables[table] = [r for r in self.tables[table] if r[self.PK[table]] != record_id]
+        if len(self.tables[table]) < before:
+            self.version += 1
+            self.deleted.setdefault(table, []).append((self.version, record_id))
 
     def __enter__(self):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -39,8 +55,7 @@ class FakeDataverse:
 
     def _handler(self):
         fake = self
-        pk = {"accounts": "accountid", "contacts": "contactid", "opportunities": "opportunityid",
-              "incidents": "incidentid", "activitypointers": "activityid", "systemusers": "systemuserid"}
+        pk = FakeDataverse.PK
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -85,21 +100,29 @@ class FakeDataverse:
                 if table in fake.broken_tables:
                     return self._send(500, {"error": {"message": "server error"}})
                 q = parse_qs(u.query)
+                if "$deltatoken" in q:
+                    since = int(q["$deltatoken"][0])
+                    gone = [{"@odata.context": f"{fake.url}/api/data/v9.2/$metadata#{table}/$deletedEntity", "id": i,
+                             "reason": "deleted"} for v, i in fake.deleted.get(table, []) if v > since]
+                    keep = "&".join(f"{k}={quote(v[0])}" for k, v in q.items() if k != "$deltatoken")
+                    return self._send(200, {"value": gone, "@odata.deltaLink": f"{fake.url}{u.path}?{keep}&$deltatoken={fake.version}"})
                 rows = sorted(fake.tables[table], key=lambda r: (r.get("modifiedon") or "", r[pk[table]]))
                 flt = q.get("$filter", [""])[0]
                 if flt.startswith("modifiedon gt "):
                     since = flt[len("modifiedon gt "):]
                     rows = [r for r in rows if (r.get("modifiedon") or "") > since]
                 prefer = self.headers.get("Prefer", "")
-                size = int(prefer.split("odata.maxpagesize=")[1]) if "odata.maxpagesize=" in prefer else fake.page_size
+                size = int(prefer.split("odata.maxpagesize=")[1].split(",")[0]) if "odata.maxpagesize=" in prefer else fake.page_size
                 skip = int(q.get("$skiptoken", ["0"])[0])
                 page = rows[skip:skip + size]
                 fields = q.get("$select", [""])[0].split(",") if q.get("$select") else None
                 page = [{k: v for k, v in r.items() if (fields is None or k in fields) and k not in LABEL_FIELDS} for r in page]
                 body = {"value": page}
+                qs = "&".join(f"{k}={quote(v[0])}" for k, v in q.items() if k != "$skiptoken")
                 if skip + size < len(rows):
-                    qs = "&".join(f"{k}={quote(v[0])}" for k, v in q.items() if k != "$skiptoken")
                     body["@odata.nextLink"] = f"{fake.url}{u.path}?{qs}&$skiptoken={skip + size}"
+                elif "odata.track-changes" in prefer:
+                    body["@odata.deltaLink"] = f"{fake.url}{u.path}?{qs}&$deltatoken={fake.version}"
                 return self._send(200, body)
 
         return Handler

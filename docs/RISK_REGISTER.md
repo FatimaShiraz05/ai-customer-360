@@ -9,8 +9,9 @@
 | 5 | Churn estimate is trusted too much | Medium | High | Labelled "estimate"; reasons shown; time-split evaluation and calibration published; humans decide actions | Re-validate on real history; monitor drift monthly |
 | 6 | Prompt injection in customer messages | Medium | Medium | Messages passed as data; one record per AI call; AI never receives other customers or contact emails; output checks | Red-team with more attack texts |
 | 7 | CRM throttling or outages | Medium | Medium | Retries with backoff and Retry-After; per-table checkpoints; partial status; stale-data banner after 24 h | Scheduled sync with alerting to an on-call contact |
-| 8 | CRM credentials leak | Low | High | Secret only on the server, never logged (tested); adapter is read-only | AWS Secrets Manager with rotation; least-privilege Dataverse app user |
+| 8 | CRM credentials leak | Low | High | Secret only on the server, never logged (tested); adapter is read-only; AWS staging keeps secrets in Secrets Manager (template written, not deployed) | Rotation schedule; least-privilege Dataverse app user |
 | 9 | Unusual data export | Low | Medium | Aggregate-only export; audited; alert above 3 per user per day | Download limits; DLP review |
-| 10 | Audit log is changed to hide actions | Low | High | SQLite triggers refuse UPDATE and DELETE (tested) | Write-once storage (for example S3 Object Lock) and log shipping |
-| 11 | Personal data kept too long | Medium | Medium | Retention settings recorded per organization (briefs 90 days, audit 365 days) | A scheduled purge job and a privacy/PDPA review |
-| 12 | Cloud cost overrun | Low (demo is local) | Medium | Runs on a laptop; local AI | Budgets, warehouse auto-suspend, usage alerts |
+| 10 | Audit log is changed to hide actions | Low | High | SQLite triggers refuse UPDATE, and DELETE of rows younger than 365 days (tested) | Write-once storage (for example S3 Object Lock) and log shipping |
+| 11 | Personal data kept too long | Medium | Medium | Retention purge job per organization (briefs 90 days, audit 365 days, tested), scheduled daily on AWS; records deleted in the CRM are removed at the next sync | A privacy/PDPA review |
+| 12 | Cloud cost overrun | Low (demo is local) | Medium | Written, not yet deployed: AWS budget alert (USD 5) and API throttling; Snowflake 5-credit cap that suspends, 60 s auto-suspend | Turn them on in real accounts; review monthly |
+| 13 | Data loss | Low | High | `backup.py` (verified backups, 14 kept, restore refuses broken files and keeps the current copy); runbook in [OPERATIONS.md](OPERATIONS.md) | Managed database with automatic backups for production; a monthly restore drill |

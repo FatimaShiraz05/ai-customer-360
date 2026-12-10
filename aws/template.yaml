@@ -137,6 +137,25 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
 
+  RetentionSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Daily retention purge (old briefs, audit events past retention, expired token list)
+      ScheduleExpression: cron(0 19 * * ? *)
+      State: ENABLED
+      Targets:
+        - Id: retention
+          Arn: !GetAtt Function.Arn
+          Input: '{"c360_task": "retention"}'
+
+  RetentionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Function
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt RetentionSchedule.Arn
+
   AlertTopic:
     Type: AWS::SNS::Topic
     Properties:

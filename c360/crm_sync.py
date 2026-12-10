@@ -7,11 +7,16 @@
 - Incremental: a checkpoint (last modifiedon seen) is stored per table and only moved when that table
   finished. If one table fails, the others still sync and the run is marked "partial".
 - Upsert by CRM id, so running it twice never creates duplicates. The adapter has no write methods.
+- Deletions: Dataverse change tracking (Prefer: odata.track-changes -> @odata.deltaLink). The delta token is stored per
+  table; each run asks what was deleted since, and removes those records and what the app derived from them.
+  Change tracking must be switched on for each table in the real environment.
 Tested only against the fake API in mock_dataverse.py.
 """
 import json
 import time
 from datetime import datetime, timezone
+
+from urllib.parse import parse_qs, quote, urlparse
 
 import requests
 
@@ -28,6 +33,7 @@ TABLES = {  # table -> agreed columns (data minimisation)
     "activitypointers": ["activityid", "_regardingobjectid_value", "activitytypecode", "subject", "actualend", "modifiedon"],
 }
 ORDER = list(TABLES)
+PK = {t: cols[0] for t, cols in TABLES.items()}
 
 
 class SyncError(Exception):
@@ -59,11 +65,12 @@ class DataverseReader:
             self._token = r.json()["access_token"]
         return self._token
 
-    def _get(self, url):
+    def _get(self, url, track=False):
+        prefer = f"odata.maxpagesize={self.page_size}" + (",odata.track-changes" if track else "")
         for attempt in range(1, self.max_tries + 1):
             r = requests.get(url, timeout=self.timeout, headers={
                 "Authorization": f"Bearer {self.token()}", "Accept": "application/json", "OData-Version": "4.0",
-                "OData-MaxVersion": "4.0", "Prefer": f"odata.maxpagesize={self.page_size}"})
+                "OData-MaxVersion": "4.0", "Prefer": prefer})
             if r.status_code == 200:
                 return r.json()
             if r.status_code == 401 and attempt == 1:
@@ -86,6 +93,46 @@ class DataverseReader:
             body = self._get(url)
             yield from body["value"]
             url = body.get("@odata.nextLink")
+
+
+    def deletions(self, table, delta_token=None):
+        """Ids deleted since delta_token, and the token to use next time. With no token, starts change tracking
+        (reads ids only) and returns no deletions."""
+        url = f"{self.env_url}{API}{table}?$select={PK[table]}"
+        if delta_token:
+            url += f"&$deltatoken={quote(delta_token)}"
+        gone, delta_link = [], None
+        while url:
+            body = self._get(url, track=True)
+            if delta_token:
+                gone += [r["id"] for r in body["value"] if str(r.get("@odata.context", "")).endswith("$deletedEntity")]
+            url = body.get("@odata.nextLink")
+            delta_link = body.get("@odata.deltaLink") or delta_link
+        if not delta_link:
+            raise SyncError("change tracking is not enabled for this table")
+        token = parse_qs(urlparse(delta_link).query).get("$deltatoken", [None])[0]
+        return gone, token
+
+
+# local rows removed when the CRM deletes a record; account deletions also drop what the app derived for that customer
+def _remove(con, org_id, table, ids):
+    n = 0
+    for i in ids:
+        if table == "accounts":
+            row = con.execute("SELECT account_number FROM accounts WHERE org_id=? AND crm_id=?", (org_id, i)).fetchone()
+            if not row:
+                continue
+            num = row[0]
+            for t in ("churn_scores", "recommendations", "briefs", "tasks", "assignments"):
+                con.execute(f"DELETE FROM {t} WHERE org_id=? AND account_number=?", (org_id, num))
+            n += con.execute("DELETE FROM accounts WHERE org_id=? AND crm_id=?", (org_id, i)).rowcount
+        elif table == "incidents":
+            con.execute("DELETE FROM case_nlp WHERE org_id=? AND case_crm_id=?", (org_id, i))
+            n += con.execute("DELETE FROM cases WHERE org_id=? AND crm_id=?", (org_id, i)).rowcount
+        else:
+            local = {"contacts": "contacts", "opportunities": "opportunities", "activitypointers": "activities"}[table]
+            n += con.execute(f"DELETE FROM {local} WHERE org_id=? AND crm_id=?", (org_id, i)).rowcount
+    return n
 
 
 def _day(v):
@@ -164,6 +211,22 @@ def run_sync(con, org_id, reader, triggered_by="system", full=False):
                 with con:
                     con.execute("INSERT OR REPLACE INTO sync_checkpoints VALUES (?,?,?)",
                                 (org_id, table, max(newest, since or "")))
+            key = f"{table}#delta"                                   # change-tracking token, kept beside the checkpoint
+            tok = con.execute("SELECT last_modified FROM sync_checkpoints WHERE org_id=? AND table_name=?", (org_id, key)).fetchone()
+            try:
+                gone, new_tok = reader.deletions(table, None if full or not tok else tok[0])
+            except (SyncError, requests.RequestException) as e:
+                errors[f"{table} deletions"] = str(e)
+                continue
+            if full:                                         # a full read is the whole truth: anything else is gone
+                local = {"accounts": "accounts", "incidents": "cases", "contacts": "contacts",
+                         "opportunities": "opportunities", "activitypointers": "activities"}[table]
+                seen = {r[PK[table]] for r in rows}
+                gone = [i for (i,) in con.execute(f"SELECT crm_id FROM {local} WHERE org_id=?", (org_id,)) if i not in seen]
+            with con:
+                if gone:
+                    counts[f"{table}_deleted"] = _remove(con, org_id, table, gone)
+                con.execute("INSERT OR REPLACE INTO sync_checkpoints VALUES (?,?,?)", (org_id, key, new_tok))
     status = "failed" if "auth" in errors or len(errors) == len(ORDER) else "partial" if errors else "success"
     with con:
         con.execute("UPDATE sync_runs SET finished=?, status=?, counts=?, errors=? WHERE run_id=?",
