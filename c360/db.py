@@ -77,4 +77,6 @@ def connect(path):
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(SCHEMA)
+    if "firebase_uid" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:
+        con.execute("ALTER TABLE users ADD COLUMN firebase_uid TEXT")      # bound on first Firebase sign-in
     return con

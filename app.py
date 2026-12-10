@@ -4,21 +4,24 @@ Every /api route except dev sign-in needs:  Authorization: Bearer <token>  and  
 The server checks the token, the active membership in that org, and the role's permission, and
 filters every query by org_id. Allowed and denied actions are written to the append-only audit log.
 """
+import base64
 import copy
 import csv
+import hashlib
 import io
 import json
 import os
+import re
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from c360 import brief, churn, crm_sync, db, security, synthetic, themes
+from c360 import brief, churn, crm_sync, db, firebase_auth, security, synthetic, themes
 from c360.mock_dataverse import FakeDataverse
 from c360.security import AuthError, audit, can
 
@@ -26,6 +29,12 @@ ROOT = Path(__file__).resolve().parent
 DB_PATH = os.environ.get("C360_DB", str(ROOT / "data" / "c360.db"))
 ENV = os.environ.get("C360_ENV", "demo")
 SECRET = os.environ.get("C360_TOKEN_SECRET") or security.new_secret()   # random per start unless configured
+AUTH_MODE = os.environ.get("C360_AUTH", "dev")            # "dev" (demo users, no password) or "firebase"
+FIREBASE = {"apiKey": os.environ.get("FIREBASE_API_KEY", ""), "authDomain": os.environ.get("FIREBASE_AUTH_DOMAIN", ""),
+            "projectId": os.environ.get("FIREBASE_PROJECT_ID", "")}     # web config: public by design, not a secret
+FIREBASE_KEYS = firebase_auth.KeyCache()
+if ENV == "production" and AUTH_MODE != "firebase":
+    raise RuntimeError("production needs C360_AUTH=firebase")
 AS_OF = synthetic.AS_OF
 
 app = FastAPI(title="AI Customer 360 (demo)", version="1.0")
@@ -42,7 +51,9 @@ async def _headers(request: Request, call_next):
     r = await call_next(request)
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api") else r.headers.get("Cache-Control", "no-cache")
-    r.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    if "Content-Security-Policy" not in r.headers:
+        r.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    r.headers["Referrer-Policy"] = "same-origin"
     return r
 
 
@@ -95,9 +106,48 @@ class Login(BaseModel):
     user_id: str
 
 
+@app.get("/api/auth/config")
+def auth_config():
+    """What the sign-in page should show. The Firebase web config is public (it identifies the project only)."""
+    return {"mode": AUTH_MODE, "firebase": FIREBASE if AUTH_MODE == "firebase" else None}
+
+
+class FirebaseLogin(BaseModel):
+    id_token: str = Field(min_length=20, max_length=4096)
+
+
+@app.post("/api/auth/firebase")
+def firebase_login(body: FirebaseLogin):
+    """Exchange a verified Firebase ID token for a short app session token.
+
+    Firebase proves who the person is; access comes only from our users/memberships tables. The first
+    sign-in binds the Firebase uid to the invited email, so a later account with the same email
+    (for example after deletion and re-creation) cannot take over the membership."""
+    if AUTH_MODE != "firebase":
+        raise HTTPException(404)
+    try:
+        claims = firebase_auth.verify_id_token(body.id_token, FIREBASE["projectId"], FIREBASE_KEYS)
+    except firebase_auth.FirebaseTokenError as e:
+        audit(con, None, None, "sign_in", "firebase", "denied", {"reason": str(e)})
+        raise HTTPException(401, "sign-in failed: " + str(e))
+    email, uid = claims["email"].strip().lower(), claims["sub"]
+    u = con.execute("SELECT * FROM users WHERE lower(email)=?", (email,)).fetchone()
+    if not u or u["status"] != "active":
+        audit(con, None, None, "sign_in", "firebase", "denied", {"reason": "email not invited or inactive"})
+        raise HTTPException(403, "this account has no access. Ask your organization admin for an invitation.")
+    if u["firebase_uid"] and u["firebase_uid"] != uid:
+        audit(con, u["user_id"], None, "sign_in", "firebase", "denied", {"reason": "different Firebase account for this email"})
+        raise HTTPException(403, "this email is linked to a different sign-in account")
+    if not u["firebase_uid"]:
+        with con:
+            con.execute("UPDATE users SET firebase_uid=? WHERE user_id=?", (uid, u["user_id"]))
+    audit(con, u["user_id"], None, "sign_in", "firebase", "allowed", {"provider": claims.get("firebase", {}).get("sign_in_provider")})
+    return {"token": security.issue_token(SECRET, u["user_id"], u["email"]), "expires_in_minutes": security.TOKEN_MINUTES}
+
+
 @app.get("/api/dev/users")
 def dev_users():
-    if ENV == "production":
+    if ENV == "production" or AUTH_MODE != "dev":
         raise HTTPException(404)
     out = []
     for u in rows("SELECT user_id, name, status FROM users ORDER BY user_id"):
@@ -108,8 +158,8 @@ def dev_users():
 
 @app.post("/api/dev/login")
 def dev_login(body: Login):
-    """DEV ONLY sign-in (no password; fictional demo users). Disabled when C360_ENV=production."""
-    if ENV == "production":
+    """DEV ONLY sign-in (no password; fictional demo users). Off in production and in Firebase mode."""
+    if ENV == "production" or AUTH_MODE != "dev":
         raise HTTPException(404)
     u = con.execute("SELECT * FROM users WHERE user_id=?", (body.user_id,)).fetchone()
     if not u or u["status"] != "active":
@@ -703,9 +753,52 @@ def health():
     return {"ok": True, "env": ENV, "as_of": AS_OF.isoformat(), "churn_model": churn.MODEL_VERSION}
 
 
-app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+# ------------------------------------------------------------------ web app
+# The Next.js build (frontend/out, a static export) is served here for local runs. On AWS the same files
+# are served from S3 + CloudFront. Next.js puts small inline scripts in each page, so the Content-Security-
+# Policy allows exactly those scripts by their SHA-256 hash instead of allowing all inline scripts.
+WEB = ROOT / "frontend" / "out"
+_INLINE = re.compile(rb"<script(?![^>]*src=)[^>]*>(.*?)</script>", re.S)
+_csp_cache = {}
 
 
-@app.get("/")
-def index():
-    return FileResponse(ROOT / "static" / "index.html")
+def page_csp(html_path):
+    if html_path not in _csp_cache:
+        hashes = " ".join("'sha256-" + base64.b64encode(hashlib.sha256(m).digest()).decode() + "'"
+                          for m in _INLINE.findall(html_path.read_bytes()))
+        fb = f" https://{FIREBASE['authDomain']}" if AUTH_MODE == "firebase" and FIREBASE["authDomain"] else ""
+        _csp_cache[html_path] = (
+            f"default-src 'self'; script-src 'self' {hashes}" + (" https://apis.google.com" if fb else "") +
+            "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            "; connect-src 'self'" + (" https://identitytoolkit.googleapis.com https://securetoken.googleapis.com" if fb else "") +
+            ("; frame-src" + fb if fb else ""))
+    return _csp_cache[html_path]
+
+
+if (ROOT / "static").exists():
+    app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")      # old plain-JS UI, kept for reference
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def web(path: str):
+    if path.startswith("api/"):
+        raise HTTPException(404)
+    if not WEB.exists():
+        return FileResponse(ROOT / "static" / "index.html")
+    target = (WEB / path).resolve()
+    if not target.is_relative_to(WEB.resolve()):
+        raise HTTPException(404)
+    if target.is_dir():
+        if path and not path.endswith("/"):
+            return RedirectResponse("/" + path + "/")
+        target = target / "index.html"
+    if not target.is_file():
+        if (WEB / (path.rstrip("/") + "/index.html")).is_file():
+            return RedirectResponse("/" + path.rstrip("/") + "/")
+        target, status = WEB / "404.html", 404
+    else:
+        status = 200
+    if target.suffix == ".html":
+        return FileResponse(target, status_code=status, headers={"Content-Security-Policy": page_csp(target), "Cache-Control": "no-cache"})
+    cache = "public, max-age=31536000, immutable" if "/_next/static/" in target.as_posix() else "no-cache"
+    return FileResponse(target, headers={"Cache-Control": cache})

@@ -55,7 +55,7 @@ def main(path=DB):
     with con:
         for org_id, cfg in synthetic.ORGS.items():
             con.execute("INSERT INTO organizations VALUES (?,?,?,?,?)", (org_id, cfg["name"], cfg["about"], "active", None))
-        con.executemany("INSERT INTO users VALUES (?,?,?,?)", synthetic.USERS)
+        con.executemany("INSERT INTO users (user_id, email, name, status) VALUES (?,?,?,?)", synthetic.USERS)
         con.executemany("INSERT INTO memberships VALUES (?,?,?,?)", synthetic.MEMBERSHIPS)
         for org_id in synthetic.ORGS:
             con.executemany("INSERT INTO settings VALUES (?,?,?)", [

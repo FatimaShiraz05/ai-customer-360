@@ -5,7 +5,8 @@ support messages, the sentiment and intent of those messages, a churn estimate w
 AI brief in which every point links back to the record it came from.
 
 > **Demo with fictional data.** Two made-up companies, 210 made-up customers, synthetic orders and messages.
-> Dynamics 365 is **simulated** by a small fake Dataverse API. Firebase, AWS and Snowflake are **not used**; see
+> Dynamics 365 is **simulated** by a small fake Dataverse API. The web app is **Next.js/React** and sign-in is
+> **Firebase Authentication** (ID token verified by the API). AWS and Snowflake are **not connected yet**; see
 > [what is real and what is simulated](#what-is-real-and-what-is-simulated).
 
 ![Executive overview](docs/screenshots/2_overview.jpg)
@@ -77,12 +78,14 @@ flowchart LR
   API["FastAPI app.py<br/>token check, membership,<br/>role, tenant filter, audit"] --> DB
   API --> KPI
   API --> BR
-  UI["Browser UI<br/>static/ (plain JS)"] -- "Bearer token + X-Org-Id" --> API
+  FB["Firebase Auth"] -. "ID token" .-> UI
+  UI["Next.js / React<br/>frontend/ (static export)"] -- "1. Firebase ID token<br/>2. app session + X-Org-Id" --> API
 ```
 
 | Guide asks for | This demo | Production path |
 |---|---|---|
-| Firebase Auth | Signed HS256 token from a **dev sign-in** (off when `C360_ENV=production`) | Verify Firebase ID token with the Admin SDK in `security.verify_token` |
+| Next.js / React | `frontend/`: Next.js 15 app router, static export, no secrets in the browser | Same build on S3 + CloudFront |
+| Firebase Auth | `C360_AUTH=firebase`: email/password or Google in the browser; the API verifies the ID token (RS256, Google's keys, audience, issuer, expiry) in `c360/firebase_auth.py`, then issues a 30-minute app session. Local demo uses `C360_AUTH=dev` (no passwords; refused in production) | Same, with the organization's Firebase project |
 | Python / FastAPI | FastAPI | same |
 | Dynamics 365 | Fake Dataverse API (`mock_dataverse.py`) | Same adapter against a real environment with an Entra app registration |
 | AWS | not used (runs on a laptop) | e.g. ECS/Lambda + Secrets Manager + RDS |
@@ -139,7 +142,7 @@ All `/api` routes except dev sign-in need `Authorization: Bearer <token>` and `X
 * The CRM client secret stays on the server and is never logged; the adapter has no write methods and the fake API refuses writes.
 * The AI never sees contact emails or other customers. Text in customer messages is passed as data.
 
-`pytest` runs **49 tests**, all passing ([test report](reports/test_report.txt)). The ones the project guide asks for:
+`pytest` runs **66 tests**, all passing ([test report](reports/test_report.txt)). The ones the project guide asks for:
 
 | Guide test | Test(s) |
 |---|---|
@@ -154,6 +157,8 @@ All `/api` routes except dev sign-in need `Authorization: Bearer <token>` and `X
 | Manager KPIs reconcile to known test data | `test_kpis_reconcile_with_raw_data`, `test_segment_filter_only_counts_that_segment` (recomputed from raw orders, not through the app) |
 | Admin changes audited and enforced | `test_org_admin_manages_members_and_it_takes_effect` (deactivation blocks the same token at once; cannot touch platform admin, self, or another org's user) |
 | Monitoring | `test_security_alerts_fire`, `test_freshness_reports_last_success_and_failures` |
+| Firebase identity | `test_firebase_auth.py`: wrong key, unknown key id, wrong audience or issuer, expired, empty uid, future auth time, HS256 swap and garbage all refused; uninvited or deactivated email refused; email bound to the first Firebase uid; dev sign-in off in Firebase mode |
+| Web app headers | `test_web.py`: each page's inline scripts allowed only by SHA-256 hash, no path traversal, framing blocked |
 | Also | activity feed and insights scoped to permitted customers, append-only audit, aggregate-only export, SQL-injection search, input limits, support-agent scope, recommendation routing only inside the org, incremental sync without duplicates, read-only adapter |
 
 ## AI evaluation (real results)
@@ -215,9 +220,24 @@ Real run on 12 customers (6 riskiest, 6 safest, including the one whose message 
 python -m venv .venv && .venv/Scripts/activate      # Windows; use bin/activate on macOS/Linux
 pip install -r requirements.txt
 python build_demo.py                                 # ~25 s: data, fake CRM sync, NLP, churn models
-uvicorn app:app --port 8810                          # open http://127.0.0.1:8810
-pytest -q                                            # 49 tests
+cd frontend && npm ci && npm run build && cd ..      # Next.js static build into frontend/out
+uvicorn app:app --port 8810                          # open http://127.0.0.1:8810 (dev sign-in)
+pytest -q                                            # 66 tests
 ```
+
+### Sign in with Firebase
+
+1. Create a Firebase project, enable **Email/Password** (and optionally **Google**) under Authentication, and add a
+   user whose email matches a demo user (for example `ben@bekalan.example.com`). The app only admits invited emails;
+   the role still comes from the app's own memberships table.
+2. Start the API in Firebase mode with the project's **web** config (public values, not secrets):
+
+```bash
+C360_AUTH=firebase FIREBASE_PROJECT_ID=<id> FIREBASE_API_KEY=<web api key> FIREBASE_AUTH_DOMAIN=<id>.firebaseapp.com   uvicorn app:app --port 8810
+```
+
+On first sign-in the Firebase uid is bound to the invited email, so a different account with the same email is refused.
+`C360_ENV=production` refuses to start unless `C360_AUTH=firebase`.
 The brief needs [Ollama](https://ollama.com) with `ollama pull gemma3:1b`; without it the app shows the code-written fallback.
 `python eval_nlp.py` and `python eval_brief.py` re-run the AI evaluations (slow on a laptop CPU).
 
@@ -234,9 +254,11 @@ The brief needs [Ollama](https://ollama.com) with `ollama pull gemma3:1b`; witho
 ## What is real and what is simulated
 
 * **Real:** the API, permission checks, audit log, sync logic (paging, retries, checkpoints, partial failure), the
-  models and their evaluation, the LLM brief and its checks, the UI.
-* **Simulated / fictional:** all companies, customers, orders and messages; the Dynamics 365 environment (fake API);
-  sign-in (dev users, no passwords). Firebase, AWS and Snowflake are not used.
+  models and their evaluation, the LLM brief and its checks, the Next.js UI, Firebase ID-token verification.
+* **Simulated / fictional:** all companies, customers, orders and messages; the Dynamics 365 environment (fake API).
+  The local demo can use dev sign-in (no passwords); the Firebase path is tested with locally signed tokens
+  until a Firebase project is connected.
+* **Not connected yet:** AWS hosting and Secrets Manager, Snowflake.
 
 ## Limitations and next steps
 
@@ -248,5 +270,5 @@ The brief needs [Ollama](https://ollama.com) with `ollama pull gemma3:1b`; witho
 * CRM deletions are not detected yet (only records marked inactive). A real adapter needs Dataverse change tracking.
 * Not deployed: there is no staging environment and no demo video yet. CI config is kept locally because the publishing
   token cannot add GitHub workflow files.
-* Next: Firebase ID-token verification, a real Dataverse environment with an Entra app user, Snowflake views with a
+* Next: AWS staging, a real Dataverse environment with an Entra app user, Snowflake views with a
   read-only role, scheduled sync, and monitoring of model drift and user flags.
