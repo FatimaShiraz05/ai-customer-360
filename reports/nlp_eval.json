@@ -1,0 +1,547 @@
+{
+  "held_out": "templates 7-9 of every intent; the baseline was trained only on templates 0-6",
+  "n_train": 205,
+  "n_test": 85,
+  "feature_selection_cv_on_train": {
+    "word": {
+      "intent": 0.238,
+      "sentiment": 0.317
+    },
+    "char": {
+      "intent": 0.344,
+      "sentiment": 0.533
+    }
+  },
+  "baseline": {
+    "version": "char-tfidf-logreg-v2",
+    "seconds_total": 0.31,
+    "intent": {
+      "per_class": {
+        "complaint": {
+          "precision": 0.8,
+          "recall": 0.444,
+          "f1-score": 0.571,
+          "support": 18.0
+        },
+        "cancel_threat": {
+          "precision": 1.0,
+          "recall": 0.611,
+          "f1-score": 0.759,
+          "support": 18.0
+        },
+        "question": {
+          "precision": 0.783,
+          "recall": 1.0,
+          "f1-score": 0.878,
+          "support": 18.0
+        },
+        "change_request": {
+          "precision": 0.647,
+          "recall": 0.846,
+          "f1-score": 0.733,
+          "support": 13.0
+        },
+        "praise": {
+          "precision": 0.708,
+          "recall": 0.944,
+          "f1-score": 0.81,
+          "support": 18.0
+        }
+      },
+      "macro_f1": 0.75,
+      "accuracy": 0.765,
+      "confusion": {
+        "labels": [
+          "complaint",
+          "cancel_threat",
+          "question",
+          "change_request",
+          "praise"
+        ],
+        "matrix": [
+          [
+            8,
+            0,
+            3,
+            0,
+            7
+          ],
+          [
+            0,
+            11,
+            1,
+            6,
+            0
+          ],
+          [
+            0,
+            0,
+            18,
+            0,
+            0
+          ],
+          [
+            2,
+            0,
+            0,
+            11,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0,
+            17
+          ]
+        ]
+      }
+    },
+    "sentiment": {
+      "per_class": {
+        "negative": {
+          "precision": 0.824,
+          "recall": 0.778,
+          "f1-score": 0.8,
+          "support": 36.0
+        },
+        "neutral": {
+          "precision": 0.8,
+          "recall": 0.903,
+          "f1-score": 0.848,
+          "support": 31.0
+        },
+        "positive": {
+          "precision": 0.938,
+          "recall": 0.833,
+          "f1-score": 0.882,
+          "support": 18.0
+        }
+      },
+      "macro_f1": 0.844,
+      "accuracy": 0.835,
+      "confusion": {
+        "labels": [
+          "negative",
+          "neutral",
+          "positive"
+        ],
+        "matrix": [
+          [
+            28,
+            7,
+            1
+          ],
+          [
+            3,
+            28,
+            0
+          ],
+          [
+            3,
+            0,
+            15
+          ]
+        ]
+      }
+    },
+    "errors": [
+      {
+        "text": "The driver left the pressure valves outside in the rain without calling anyone.",
+        "true": "complaint/negative",
+        "pred": "praise/negative",
+        "conf": 0.317
+      },
+      {
+        "text": "The driver left the napkins outside in the rain without calling anyone.",
+        "true": "complaint/negative",
+        "pred": "praise/negative",
+        "conf": 0.269
+      },
+      {
+        "text": "The driver left the coffee beans outside in the rain without calling anyone.",
+        "true": "complaint/negative",
+        "pred": "question/negative",
+        "conf": 0.244
+      },
+      {
+        "text": "Your new price for tea bags went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "praise/negative",
+        "conf": 0.235
+      },
+      {
+        "text": "Your new price for A4 paper went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "praise/negative",
+        "conf": 0.281
+      },
+      {
+        "text": "Your new price for toner cartridges went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "praise/negative",
+        "conf": 0.247
+      },
+      {
+        "text": "Your new price for bearings went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "praise/negative",
+        "conf": 0.266
+      },
+      {
+        "text": "Your new price for paper cups went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "praise/positive",
+        "conf": 0.293
+      },
+      {
+        "text": "Half of the tea bags order is missing and nobody has explained why.",
+        "true": "complaint/negative",
+        "pred": "question/neutral",
+        "conf": 0.28
+      },
+      {
+        "text": "Half of the pressure valves order is missing and nobody has explained why.",
+        "true": "complaint/negative",
+        "pred": "question/negative",
+        "conf": 0.23
+      },
+      {
+        "text": "Too many mistakes lately. We are reviewing whether to continue buying hydraulic hoses from you.",
+        "true": "cancel_threat/negative",
+        "pred": "question/negative",
+        "conf": 0.241
+      },
+      {
+        "text": "Please cancel our standing order for conveyor belts.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "conf": 0.384
+      },
+      {
+        "text": "Please cancel our standing order for cleaning liquid.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "conf": 0.389
+      },
+      {
+        "text": "Please cancel our standing order for milk cartons.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "conf": 0.365
+      },
+      {
+        "text": "Please cancel our standing order for napkins.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "conf": 0.41
+      },
+      {
+        "text": "Please cancel our standing order for hydraulic hoses.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "conf": 0.391
+      },
+      {
+        "text": "Please cancel our standing order for tea bags.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "conf": 0.429
+      },
+      {
+        "text": "We need to update our company registration details on the takeaway lids invoices.",
+        "true": "change_request/neutral",
+        "pred": "complaint/negative",
+        "conf": 0.303
+      },
+      {
+        "text": "We need to update our company registration details on the conveyor belts invoices.",
+        "true": "change_request/neutral",
+        "pred": "change_request/negative",
+        "conf": 0.266
+      },
+      {
+        "text": "We need to update our company registration details on the A4 paper invoices.",
+        "true": "change_request/neutral",
+        "pred": "change_request/negative",
+        "conf": 0.271
+      },
+      {
+        "text": "We need to update our company registration details on the air filters invoices.",
+        "true": "change_request/neutral",
+        "pred": "complaint/neutral",
+        "conf": 0.257
+      },
+      {
+        "text": "Thanks for the discount on the coffee beans, it really helps us.",
+        "true": "praise/positive",
+        "pred": "question/positive",
+        "conf": 0.335
+      },
+      {
+        "text": "Excellent service as always, the toner cartridges arrived on time.",
+        "true": "praise/positive",
+        "pred": "praise/negative",
+        "conf": 0.327
+      },
+      {
+        "text": "Excellent service as always, the safety gloves arrived on time.",
+        "true": "praise/positive",
+        "pred": "praise/negative",
+        "conf": 0.329
+      },
+      {
+        "text": "Excellent service as always, the drive chains arrived on time.",
+        "true": "praise/positive",
+        "pred": "praise/negative",
+        "conf": 0.337
+      }
+    ]
+  },
+  "llm": {
+    "version": "gemma3:1b-zero-shot-v1",
+    "seconds_total": 510.2,
+    "seconds_per_message": 6.0,
+    "answers_rejected_by_code": 11,
+    "intent": {
+      "per_class": {
+        "complaint": {
+          "precision": 0.75,
+          "recall": 1.0,
+          "f1-score": 0.857,
+          "support": 18.0
+        },
+        "cancel_threat": {
+          "precision": 1.0,
+          "recall": 0.389,
+          "f1-score": 0.56,
+          "support": 18.0
+        },
+        "question": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 18.0
+        },
+        "change_request": {
+          "precision": 0.722,
+          "recall": 1.0,
+          "f1-score": 0.839,
+          "support": 13.0
+        },
+        "praise": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 18.0
+        }
+      },
+      "macro_f1": 0.851,
+      "accuracy": 0.871,
+      "confusion": {
+        "labels": [
+          "complaint",
+          "cancel_threat",
+          "question",
+          "change_request",
+          "praise"
+        ],
+        "matrix": [
+          [
+            18,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            6,
+            7,
+            0,
+            5,
+            0
+          ],
+          [
+            0,
+            0,
+            18,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            13,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            18
+          ]
+        ]
+      }
+    },
+    "sentiment": {
+      "per_class": {
+        "negative": {
+          "precision": 1.0,
+          "recall": 0.528,
+          "f1-score": 0.691,
+          "support": 36.0
+        },
+        "neutral": {
+          "precision": 0.838,
+          "recall": 1.0,
+          "f1-score": 0.912,
+          "support": 31.0
+        },
+        "positive": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 18.0
+        }
+      },
+      "macro_f1": 0.868,
+      "accuracy": 0.8,
+      "confusion": {
+        "labels": [
+          "negative",
+          "neutral",
+          "positive"
+        ],
+        "matrix": [
+          [
+            19,
+            6,
+            0
+          ],
+          [
+            0,
+            31,
+            0
+          ],
+          [
+            0,
+            0,
+            18
+          ]
+        ]
+      }
+    },
+    "errors": [
+      {
+        "text": "Your new price for takeaway lids went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "Your new price for tea bags went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "Your new price for A4 paper went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "Your new price for toner cartridges went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "Your new price for bearings went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "Your new price for paper cups went up a lot and nobody told us in advance.",
+        "true": "complaint/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "Too many mistakes lately. We are reviewing whether to continue buying hydraulic hoses from you.",
+        "true": "cancel_threat/negative",
+        "pred": "complaint/negative",
+        "status": "ok"
+      },
+      {
+        "text": "Too many mistakes lately. We are reviewing whether to continue buying takeaway lids from you.",
+        "true": "cancel_threat/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "Too many mistakes lately. We are reviewing whether to continue buying napkins from you.",
+        "true": "cancel_threat/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "Too many mistakes lately. We are reviewing whether to continue buying coffee beans from you.",
+        "true": "cancel_threat/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "Too many mistakes lately. We are reviewing whether to continue buying tea bags from you.",
+        "true": "cancel_threat/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "Too many mistakes lately. We are reviewing whether to continue buying cleaning liquid from you.",
+        "true": "cancel_threat/negative",
+        "pred": "complaint/None",
+        "status": "label not allowed"
+      },
+      {
+        "text": "We have decided to try a different supplier for safety gloves from next month.",
+        "true": "cancel_threat/negative",
+        "pred": "cancel_threat/neutral",
+        "status": "ok"
+      },
+      {
+        "text": "We have decided to try a different supplier for paper cups from next month.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "status": "ok"
+      },
+      {
+        "text": "We have decided to try a different supplier for sugar sachets from next month.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "status": "ok"
+      },
+      {
+        "text": "We have decided to try a different supplier for hydraulic hoses from next month.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "status": "ok"
+      },
+      {
+        "text": "We have decided to try a different supplier for takeaway lids from next month.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "status": "ok"
+      },
+      {
+        "text": "We have decided to try a different supplier for toner cartridges from next month.",
+        "true": "cancel_threat/negative",
+        "pred": "change_request/neutral",
+        "status": "ok"
+      }
+    ]
+  }
+}

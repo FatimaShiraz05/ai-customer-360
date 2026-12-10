@@ -1,0 +1,119 @@
+{
+  "org_id": "org-b",
+  "model_version": "churn-hgb-v1",
+  "outcome": "no order in the 90 days after the cutoff",
+  "features": [
+    "days_since_last",
+    "quiet_ratio",
+    "orders_90",
+    "spend_ratio",
+    "neg_cases_90",
+    "cancel_threats_90",
+    "open_cases_7d",
+    "csat_avg_180",
+    "activities_90"
+  ],
+  "split": {
+    "train": [
+      "2025-04-01",
+      "2025-05-01",
+      "2025-06-01",
+      "2025-07-01",
+      "2025-08-01",
+      "2025-09-01",
+      "2025-10-01",
+      "2025-11-01",
+      "2025-12-01"
+    ],
+    "validation": [
+      "2026-03-01",
+      "2026-04-01"
+    ],
+    "test": [
+      "2026-07-01",
+      "2026-08-01",
+      "2026-09-01"
+    ]
+  },
+  "rows": {
+    "train": 567,
+    "validation": 123,
+    "test": 159
+  },
+  "base_rate": {
+    "train": 0.048,
+    "test": 0.107
+  },
+  "threshold_rule": "highest threshold with validation recall >= 0.70",
+  "test": {
+    "rule_baseline": {
+      "pr_auc": 0.822,
+      "threshold": 0.3,
+      "precision": 0.609,
+      "recall": 0.824,
+      "flagged": 23,
+      "brier": 0.0418,
+      "calibration": [
+        {
+          "from": 0.0,
+          "to": 0.1,
+          "n": 90,
+          "mean_predicted": 0.0,
+          "observed_rate": 0.022
+        },
+        {
+          "from": 0.1,
+          "to": 1.0,
+          "n": 69,
+          "mean_predicted": 0.272,
+          "observed_rate": 0.217
+        }
+      ]
+    },
+    "tree_model": {
+      "pr_auc": 0.852,
+      "threshold": 0.154,
+      "precision": 0.682,
+      "recall": 0.882,
+      "flagged": 22,
+      "brier": 0.0352,
+      "calibration": [
+        {
+          "from": 0.0,
+          "to": 0.0,
+          "n": 32,
+          "mean_predicted": 0.0,
+          "observed_rate": 0.0
+        },
+        {
+          "from": 0.0,
+          "to": 0.001,
+          "n": 32,
+          "mean_predicted": 0.001,
+          "observed_rate": 0.0
+        },
+        {
+          "from": 0.001,
+          "to": 0.004,
+          "n": 31,
+          "mean_predicted": 0.002,
+          "observed_rate": 0.032
+        },
+        {
+          "from": 0.004,
+          "to": 0.039,
+          "n": 32,
+          "mean_predicted": 0.015,
+          "observed_rate": 0.031
+        },
+        {
+          "from": 0.039,
+          "to": 0.985,
+          "n": 32,
+          "mean_predicted": 0.517,
+          "observed_rate": 0.469
+        }
+      ]
+    }
+  }
+}

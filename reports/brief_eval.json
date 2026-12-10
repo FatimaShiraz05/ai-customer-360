@@ -1,0 +1,489 @@
+{
+  "model": "gemma3:1b-brief-v4-text-only",
+  "customers": 12,
+  "ok": 12,
+  "fallback": 0,
+  "points_kept": 47,
+  "points_rejected": 0,
+  "reject_reasons": {},
+  "avg_seconds": 11.0,
+  "note": "Checks prove each point cites a real record of this customer and uses only numbers from it. They do NOT prove the sentence reads the record correctly; a person should still glance at the sources.",
+  "results": [
+    {
+      "account": "A0015",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 15.3,
+      "bullets": [
+        {
+          "text": "17 orders in total. Last order on 2026-08-27 (105 days ago). Sales in the last 90 days: RM 0",
+          "sources": [
+            "orders:A0015"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 99% (high). Signals: No order for 105 days; usually every 34 days; Spend in the last 90 days is 0% of the 90 days before; 1 case(s) open for more than 7 days",
+          "sources": [
+            "health:A0015"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer has reported a quality issue with the A4 paper.",
+          "sources": [
+            "case:CAS-A00049"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer is requesting a credit note for a delayed A4 paper.",
+          "sources": [
+            "case:CAS-A00050"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0033",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 12.5,
+      "bullets": [
+        {
+          "text": "26 orders in total. Last order on 2026-08-31 (101 days ago). Sales in the last 90 days: RM 0",
+          "sources": [
+            "orders:A0033"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 99% (high). Signals: No order for 101 days; usually every 23 days; Spend in the last 90 days is 0% of the 90 days before; 1 case(s) open for more than 7 days",
+          "sources": [
+            "health:A0033"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer has a complaint regarding a discrepancy in the invoice amount.",
+          "sources": [
+            "case:CAS-A00100"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer requests a change to the sugar sachets delivery schedule.",
+          "sources": [
+            "case:CAS-A00101"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0099",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 11.4,
+      "bullets": [
+        {
+          "text": "37 orders in total. Last order on 2026-10-22 (49 days ago). Sales in the last 90 days: RM 2,640",
+          "sources": [
+            "orders:A0099"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 92% (high). Signals: No order for 49 days; usually every 18 days; Spend in the last 90 days is 30% of the 90 days before; 1 message(s) about leaving or cancelling (90 days); 1 negative message(s) in 90 days; 1 case(s) open for more than 7 days",
+          "sources": [
+            "health:A0099"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer is concerned about potential supplier delays.",
+          "sources": [
+            "case:CAS-A00289"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer requested a change to their toner cartridge order.",
+          "sources": [
+            "case:CAS-A00288"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0125",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 12.8,
+      "bullets": [
+        {
+          "text": "26 orders in total. Last order on 2026-10-10 (61 days ago). Sales in the last 90 days: RM 1,091",
+          "sources": [
+            "orders:A0125"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 92% (high). Signals: No order for 61 days; usually every 23 days; Spend in the last 90 days is 20% of the 90 days before; 1 message(s) about leaving or cancelling (90 days); 1 negative message(s) in 90 days; 1 case(s) open for more than 7 days",
+          "sources": [
+            "health:A0125"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer is requesting to cancel their account due to a potential closure.",
+          "sources": [
+            "case:CAS-A00384"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer has a positive feedback regarding the coffee beans.",
+          "sources": [
+            "case:CAS-A00383"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0121",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 7.3,
+      "bullets": [
+        {
+          "text": "16 orders in total. Last order on 2026-11-19 (21 days ago). Sales in the last 90 days: RM 2,225",
+          "sources": [
+            "orders:A0121"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 24% (low). Signals: 1 case(s) open for more than 7 days",
+          "sources": [
+            "health:A0121"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer has reported late paper cup delivery.",
+          "sources": [
+            "case:CAS-A00370"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer is seeking information about the minimum order quantity for free delivery.",
+          "sources": [
+            "case:CAS-A00369"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0104",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 10.3,
+      "bullets": [
+        {
+          "text": "18 orders in total. Last order on 2026-11-16 (24 days ago). Sales in the last 90 days: RM 8,608",
+          "sources": [
+            "orders:A0104"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 23% (low). Signals: no warning signs",
+          "sources": [
+            "health:A0104"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer is seeking payment information for toner cartridges.",
+          "sources": [
+            "case:CAS-A00307"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer has a question about the availability of new napkins.",
+          "sources": [
+            "case:CAS-A00306"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0031",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 7.9,
+      "bullets": [
+        {
+          "text": "22 orders in total. Last order on 2026-12-08 (2 days ago). Sales in the last 90 days: RM 8,703",
+          "sources": [
+            "orders:A0031"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 0% (low). Signals: no warning signs",
+          "sources": [
+            "health:A0031"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer expressed gratitude for a discount on milk cartons.",
+          "sources": [
+            "case:CAS-A00093"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer requires a change to their company registration information for coffee beans invoices.",
+          "sources": [
+            "case:CAS-A00092"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0038",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 11.5,
+      "bullets": [
+        {
+          "text": "44 orders in total. Last order on 2026-11-30 (10 days ago). Sales in the last 90 days: RM 9,032",
+          "sources": [
+            "orders:A0038"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 0% (low). Signals: no warning signs",
+          "sources": [
+            "health:A0038"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer has a question about coffee bean delivery times to Klang.",
+          "sources": [
+            "case:CAS-A00117"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer requested a change in payment terms to 30 days.",
+          "sources": [
+            "case:CAS-A00116"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0095",
+      "status": "ok",
+      "kept": 3,
+      "rejected": 0,
+      "seconds": 5.7,
+      "bullets": [
+        {
+          "text": "41 orders in total. Last order on 2026-11-28 (12 days ago). Sales in the last 90 days: RM 10,610",
+          "sources": [
+            "orders:A0095"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 0% (low). Signals: no warning signs",
+          "sources": [
+            "health:A0095"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer is inquiring about sugar sachets availability.",
+          "sources": [
+            "case:CAS-A00282"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0102",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 14.0,
+      "bullets": [
+        {
+          "text": "37 orders in total. Last order on 2026-11-24 (16 days ago). Sales in the last 90 days: RM 6,161",
+          "sources": [
+            "orders:A0102"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 0% (low). Signals: no warning signs",
+          "sources": [
+            "health:A0102"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer expressed satisfaction with the response to their inquiry.",
+          "sources": [
+            "case:CAS-A00298"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer requires a price list for tea bags.",
+          "sources": [
+            "case:CAS-A00297"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0113",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 11.5,
+      "bullets": [
+        {
+          "text": "43 orders in total. Last order on 2026-11-27 (13 days ago). Sales in the last 90 days: RM 5,518",
+          "sources": [
+            "orders:A0113"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 0% (low). Signals: no warning signs",
+          "sources": [
+            "health:A0113"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer requires a price list with cleaning liquid updates.",
+          "sources": [
+            "case:CAS-A00339"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer reported a driver leaving toner cartridges outside.",
+          "sources": [
+            "case:CAS-A00338"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    },
+    {
+      "account": "A0006",
+      "status": "ok",
+      "kept": 4,
+      "rejected": 0,
+      "seconds": 12.3,
+      "bullets": [
+        {
+          "text": "20 orders in total. Last order on 2026-11-19 (21 days ago). Sales in the last 90 days: RM 6,950",
+          "sources": [
+            "orders:A0006"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "Churn estimate 7% (low). Signals: Spend in the last 90 days is 74% of the 90 days before",
+          "sources": [
+            "health:A0006"
+          ],
+          "by": "code"
+        },
+        {
+          "text": "The customer requires an update to their company registration information for sugar sachets invoices.",
+          "sources": [
+            "case:CAS-A00016"
+          ],
+          "by": "ai"
+        },
+        {
+          "text": "The customer requires additional takeaway lid units for a current order.",
+          "sources": [
+            "case:CAS-A00015"
+          ],
+          "by": "ai"
+        }
+      ],
+      "rejected_points": []
+    }
+  ],
+  "manual_review": {
+    "reviewer": "project author, by reading each AI sentence next to its source message",
+    "ai_sentences": 23,
+    "accurate": 20,
+    "imprecise": 3,
+    "imprecise_examples": [
+      {
+        "account": "A0099",
+        "sentence": "The customer is concerned about potential supplier delays.",
+        "source": "If the takeaway lids deliveries keep coming late we will move to another supplier.",
+        "problem": "misses the threat to switch supplier (the cancel_threat label on the case still shows it)"
+      },
+      {
+        "account": "A0125",
+        "sentence": "The customer is requesting to cancel their account due to a potential closure.",
+        "source": "Please send our account statement, we are thinking of closing our account with you.",
+        "problem": "overstates: they are thinking about it, not requesting it"
+      },
+      {
+        "account": "A0015",
+        "sentence": "The customer is requesting a credit note for a delayed A4 paper.",
+        "source": "Still waiting for the credit note for the A4 paper you promised 14 days ago.",
+        "problem": "the delay is the credit note, not the paper"
+      }
+    ],
+    "earlier_version": "v3 let the AI also write the orders and churn sentences: 12 of 12 orders sentences said 'N orders in the last 90 days' when the record said 'N orders in total', and 2 churn sentences invented 'significant order activity'. The code checks passed them (the numbers were right). v4 therefore writes number facts with code."
+  }
+}
