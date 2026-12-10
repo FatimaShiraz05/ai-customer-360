@@ -267,6 +267,8 @@ Files in [`snowflake/`](snowflake), run in this order:
 | `03_curated_views.sql` | ACCOUNTADMIN | Secure aggregate views by org and segment: monthly sales, monthly case sentiment, segment churn health |
 | `04_cost_monitoring.sql` | ACCOUNTADMIN | A view of daily credits on `C360_WH` that the reader role may see; queries are tagged `c360-api` |
 
+**Tested on a real Snowflake trial account (11 Dec 2026, AWS ap-southeast-5):** all four scripts ran, the loader copied both demo orgs (org-a: 140 accounts, 3,631 orders, 419 cases; org-b: 70 accounts, 1,789 orders, 183 cases), and every curated query (monthly sales, case sentiment, segment health, with and without a segment filter, both orgs) returned exactly the same rows as the local views. The reader role was refused on `C360.RAW`. Through the API, Overview, Integrations and the segment CSV ran on Snowflake (queries about 120-350 ms; the first one about 1 s while the warehouse resumed). Locally: `python run_firebase.py 8812 --snowflake`.
+
 Then put `{"account": "<account identifier>"}` in `config/snowflake.json` (git-ignored) and start the API with
 `C360_WAREHOUSE=snowflake`. The overview charts, the segment table and the CSV export then come from Snowflake, and the
 Integrations page shows the role, query time and credits used this month. The headline KPI tiles still come from the
