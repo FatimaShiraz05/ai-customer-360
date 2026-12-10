@@ -18,6 +18,13 @@ def _prepare():
     if not db.exists():
         db.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(seed, db)
+    if os.environ.get("C360_INVITES"):                    # set at deploy time, so no email is inside the package
+        import sqlite3
+
+        from c360 import invites
+        con = sqlite3.connect(db)
+        invites.add(con, invites.parse(os.environ["C360_INVITES"]))
+        con.close()
     arn = os.environ.get("C360_SECRET_ARN")
     if arn:
         from c360 import aws_secrets

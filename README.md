@@ -278,8 +278,9 @@ app database (they need 90-day windows); `test_kpis_reconcile_with_raw_data` che
 
 Everything in [`aws/`](aws). Nothing here has been deployed yet; it needs an AWS account.
 
-1. `npm run build` in `frontend/`, then `python aws/build_lambda.py --invite you@example.com` makes `dist/lambda.zip`
-   (Linux wheels fetched with pip, no Docker; a fresh fictional database; `--invite` lets one real Firebase account in).
+1. `npm run build` in `frontend/`, then `python aws/build_lambda.py` makes `dist/lambda.zip` (Linux wheels fetched with
+   pip, no Docker; a fresh fictional database). A ready-made zip is attached to each GitHub release. Real people are let
+   in with the stack's `InviteEmails` parameter (`email[:role],...`), added at start-up, so no email is in the package.
 2. Upload the zip to an S3 bucket, then create a CloudFormation stack from `aws/template.yaml` (console or CLI) with
    that bucket, the Firebase web API key and an alert email.
 3. Confirm the two emails from AWS (alarm topic and budget), and add the output URL's host to Firebase

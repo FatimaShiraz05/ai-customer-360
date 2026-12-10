@@ -26,6 +26,10 @@ Parameters:
     Type: String
     Default: ""
     Description: Leave empty to use the bundled local views instead of Snowflake
+  InviteEmails:
+    Type: String
+    Default: ""
+    Description: "email[:role],... let into the demo org at start-up (kept out of the code package)"
 
 Conditions:
   UseSnowflake: !Not [!Equals [!Ref SnowflakeAccount, ""]]
@@ -96,6 +100,7 @@ Resources:
           FIREBASE_AUTH_DOMAIN: !Sub "${FirebaseProjectId}.firebaseapp.com"
           C360_WAREHOUSE: !If [UseSnowflake, snowflake, sqlite]
           SNOWFLAKE_ACCOUNT: !Ref SnowflakeAccount
+          C360_INVITES: !Ref InviteEmails
 
   HttpApi:
     Type: AWS::ApiGatewayV2::Api

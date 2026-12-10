@@ -118,6 +118,9 @@ r = lambda_handler.handler(event("/overview/"), None)
 out["page"] = [r["statusCode"], r["headers"].get("content-security-policy", ""), "<html" in (r.get("body") or "")]
 out["db"] = os.path.exists(os.environ["C360_DB"])
 out["retention"] = lambda_handler.handler({"c360_task": "retention"}, None)
+import sqlite3
+out["invited"] = sqlite3.connect(os.environ["C360_DB"]).execute(
+    "SELECT u.email, m.org_id, m.role FROM users u JOIN memberships m USING (user_id) WHERE u.user_id LIKE 'u-invite%'").fetchall()
 print(json.dumps(out))
 """
 
@@ -130,7 +133,8 @@ def test_lambda_handler_serves_api_and_pages(tmp_path, demo_db):
     shutil.copyfile(demo_db, seed)
     env = {**os.environ, "C360_SEED_DB": str(seed), "C360_DB": str(tmp_path / "run" / "c360.db"), "C360_ENV": "staging",
            "C360_AUTH": "firebase", "C360_TOKEN_SECRET": "s" * 48, "FIREBASE_PROJECT_ID": "ai-customer-360-demo",
-           "FIREBASE_API_KEY": "public-web-key", "FIREBASE_AUTH_DOMAIN": "ai-customer-360-demo.firebaseapp.com"}
+           "FIREBASE_API_KEY": "public-web-key", "FIREBASE_AUTH_DOMAIN": "ai-customer-360-demo.firebaseapp.com",
+           "C360_INVITES": "Tester@Example.com:analyst, second@example.com"}
     env.pop("C360_SECRET_ARN", None)
     r = subprocess.run([sys.executable, "-c", HANDLER_SCRIPT, str(ROOT)], capture_output=True, text=True, env=env, cwd=tmp_path)
     assert r.returncode == 0, r.stderr[-2000:]
@@ -141,6 +145,23 @@ def test_lambda_handler_serves_api_and_pages(tmp_path, demo_db):
     assert out["page"][0] == 200 and "frame-ancestors 'none'" in out["page"][1] and out["page"][2]
     assert out["db"]                                                         # seed copied to the writable path
     assert out["retention"]["ok"] and "org-a" in out["retention"]["purged"]  # the daily schedule's event
+    assert sorted(out["invited"]) == [["second@example.com", "org-a", "sales_manager"],   # deploy-time invites
+                                      ["tester@example.com", "org-a", "analyst"]]
+
+
+def test_invite_parsing_rejects_bad_input_and_skips_duplicates(demo_db, tmp_path):
+    import sqlite3
+
+    from c360 import invites
+    assert invites.parse("") == []
+    for bad in ("no-at-sign", "a@b.com:platform_admin", "a@b.com:owner"):   # platform_admin can't be granted this way
+        with pytest.raises(ValueError):
+            invites.parse(bad)
+    db = tmp_path / "x.db"
+    shutil.copyfile(demo_db, db)
+    con = sqlite3.connect(db)
+    assert invites.add(con, invites.parse("new@example.com")) == 1
+    assert invites.add(con, invites.parse("NEW@example.com:analyst")) == 0  # already there: not added twice
 
 
 def test_staging_refuses_to_start_without_firebase_or_shared_secret(tmp_path, demo_db):

@@ -34,13 +34,9 @@ def seed(invites):
     db = BUILD / "seed" / "c360.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     build_demo.main(db)
+    from c360 import invites as inv_mod
     con = sqlite3.connect(db)
-    for i, inv in enumerate(invites):
-        email, _, role = inv.partition(":")
-        uid = f"u-invite{i + 1}"
-        con.execute("INSERT INTO users (user_id, email, name, status) VALUES (?,?,?, 'active')", (uid, email.lower(), "Invited tester"))
-        con.execute("INSERT INTO memberships VALUES (?, 'org-a', ?, 'active')", (uid, role or "sales_manager"))
-    con.commit()
+    inv_mod.add(con, inv_mod.parse(",".join(invites)))
     con.close()
 
 
