@@ -236,6 +236,14 @@ pytest -q                                            # 66 tests
 C360_AUTH=firebase FIREBASE_PROJECT_ID=<id> FIREBASE_API_KEY=<web api key> FIREBASE_AUTH_DOMAIN=<id>.firebaseapp.com   uvicorn app:app --port 8810
 ```
 
+Or put the same three values in `config/firebase.web.json` (git-ignored) as `{"apiKey": ..., "authDomain": ..., "projectId": ...}`
+and run `python run_firebase.py`, which starts the API in Firebase mode on port 8811.
+
+**Tested live (11 Dec 2026)** against the Firebase project `ai-customer-360-demo`: an Email/Password account signed in, the
+server verified the ID token, bound the uid, wrote a `sign_in / firebase / allowed` audit event, and the session then got
+200 on its own pages, 403 on the Security page (not allowed for a sales manager) and 403 for another organization.
+Dev login returns 404 in this mode.
+
 On first sign-in the Firebase uid is bound to the invited email, so a different account with the same email is refused.
 `C360_ENV=production` refuses to start unless `C360_AUTH=firebase`.
 The brief needs [Ollama](https://ollama.com) with `ollama pull gemma3:1b`; without it the app shows the code-written fallback.

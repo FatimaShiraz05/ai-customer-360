@@ -6,3 +6,6 @@ data/
 sample/
 reports/*.log
 .github/
+
+# local Firebase web config (public identifiers, kept out of git anyway)
+config/firebase.web.json

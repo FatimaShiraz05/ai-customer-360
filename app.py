@@ -32,6 +32,9 @@ SECRET = os.environ.get("C360_TOKEN_SECRET") or security.new_secret()   # random
 AUTH_MODE = os.environ.get("C360_AUTH", "dev")            # "dev" (demo users, no password) or "firebase"
 FIREBASE = {"apiKey": os.environ.get("FIREBASE_API_KEY", ""), "authDomain": os.environ.get("FIREBASE_AUTH_DOMAIN", ""),
             "projectId": os.environ.get("FIREBASE_PROJECT_ID", "")}     # web config: public by design, not a secret
+_fb_file = ROOT / "config" / "firebase.web.json"               # optional local file instead of env vars
+if _fb_file.exists() and not FIREBASE["projectId"]:
+    FIREBASE.update({k: v for k, v in json.loads(_fb_file.read_text()).items() if k in FIREBASE})
 FIREBASE_KEYS = firebase_auth.KeyCache()
 if ENV == "production" and AUTH_MODE != "firebase":
     raise RuntimeError("production needs C360_AUTH=firebase")
