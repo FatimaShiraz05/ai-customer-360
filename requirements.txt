@@ -6,3 +6,4 @@ numpy>=1.26
 PyJWT[crypto]>=2.8
 pytest>=8
 httpx>=0.27
+snowflake-connector-python>=3.12

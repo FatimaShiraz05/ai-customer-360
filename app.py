@@ -13,7 +13,7 @@ import json
 import os
 import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from c360 import brief, churn, crm_sync, db, firebase_auth, security, synthetic, themes
 from c360.mock_dataverse import FakeDataverse
+from c360.warehouse import SnowflakeWarehouse, SqliteWarehouse, WarehouseError
 from c360.security import AuthError, audit, can
 
 ROOT = Path(__file__).resolve().parent
@@ -42,6 +43,30 @@ AS_OF = synthetic.AS_OF
 
 app = FastAPI(title="AI Customer 360 (demo)", version="1.0")
 con = db.connect(DB_PATH)
+
+
+def make_warehouse():
+    """C360_WAREHOUSE=sqlite (default, local views) or snowflake (config/snowflake.json or SNOWFLAKE_* env vars)."""
+    if os.environ.get("C360_WAREHOUSE", "sqlite") != "snowflake":
+        return SqliteWarehouse(con)
+    f = ROOT / "config" / "snowflake.json"
+    cfg = json.loads(f.read_text()) if f.exists() else {}
+    for k in ("account", "user", "private_key_file", "role", "warehouse", "database"):
+        if os.environ.get(f"SNOWFLAKE_{k.upper()}"):
+            cfg[k] = os.environ[f"SNOWFLAKE_{k.upper()}"]
+    cfg.setdefault("user", "C360_APP_SVC")
+    cfg.setdefault("private_key_file", str(ROOT / "config" / "snowflake_reader.p8"))
+    if not cfg.get("account"):
+        raise RuntimeError("C360_WAREHOUSE=snowflake needs an account (config/snowflake.json or SNOWFLAKE_ACCOUNT)")
+    return SnowflakeWarehouse(cfg)
+
+
+WAREHOUSE = make_warehouse()
+
+
+@app.exception_handler(WarehouseError)
+def _warehouse_error(request: Request, e: WarehouseError):
+    return JSONResponse({"detail": f"analytics warehouse unavailable: {e}"}, status_code=503)
 
 
 @app.exception_handler(AuthError)
@@ -265,18 +290,12 @@ def overview(c: Ctx = Depends(ctx), segment: str = ""):
     if segment and segment not in segs:
         raise HTTPException(400, "unknown segment")
     start = (AS_OF - timedelta(days=365)).strftime("%Y-%m")
-    so, so_a = seg_filter(c.org_id, segment)
-    months = rows(f"""SELECT substr(order_date,1,7) AS month, COUNT(*) AS orders, SUM(amount_sen)/100.0 AS sales_rm,
-                      COUNT(DISTINCT account_number) AS buying_accounts FROM orders
-                      WHERE org_id=? AND substr(order_date,1,7) >= ?{so} GROUP BY month ORDER BY month""", c.org_id, start, *so_a)
+    months = WAREHOUSE.monthly_sales(c.org_id, start, segment)              # curated view (SQLite or Snowflake)
     for m in months:
         m["partial"] = m["month"] == AS_OF.strftime("%Y-%m")
     sc = " AND c.account_crm_id IN (SELECT crm_id FROM accounts WHERE org_id=? AND segment=?)" if segment else ""
     sc_a = [c.org_id, segment] if segment else []
-    sentiment = rows(f"""SELECT substr(c.opened,1,7) AS month, COUNT(*) AS cases, SUM(n.sentiment='negative') AS negative,
-                         SUM(n.sentiment='neutral') AS neutral, SUM(n.sentiment='positive') AS positive
-                         FROM cases c LEFT JOIN case_nlp n ON n.org_id=c.org_id AND n.case_crm_id=c.crm_id
-                         WHERE c.org_id=? AND substr(c.opened,1,7) >= ?{sc} GROUP BY month ORDER BY month""", c.org_id, start, *sc_a)
+    sentiment = WAREHOUSE.case_sentiment(c.org_id, start, segment)
     theme_rows = con.execute(f"""SELECT c.description FROM cases c JOIN case_nlp n ON n.org_id=c.org_id AND n.case_crm_id=c.crm_id
                                  WHERE c.org_id=? AND n.sentiment='negative' AND c.opened >= ?{sc}""",
                              (c.org_id, (AS_OF - timedelta(days=89)).isoformat(), *sc_a)).fetchall()
@@ -285,7 +304,7 @@ def overview(c: Ctx = Depends(ctx), segment: str = ""):
         "as_of": AS_OF.isoformat(), "segment": segment, "segment_options": segs,
         "kpis": kpi_catalog(c.org_id, segment), "monthly_sales": months, "case_sentiment": sentiment,
         "negative_themes_90d": themes.count([r[0] for r in theme_rows]),
-        "segments": rows("SELECT segment, accounts, high_risk, medium_risk, inactive, avg_churn_estimate FROM kpi_segment_health WHERE org_id=? ORDER BY segment", c.org_id),
+        "segments": WAREHOUSE.segment_health(c.org_id), "warehouse": WAREHOUSE.info(),
         "sync": freshness(c.org_id)["last_run"], "freshness": freshness(c.org_id),
         "can_open_customers": can(c.role, "view_customers"),
     }
@@ -296,7 +315,7 @@ def overview(c: Ctx = Depends(ctx), segment: str = ""):
 def export_segments(c: Ctx = Depends(ctx)):
     """Aggregate-only export (no customer rows). Audited."""
     c.require("export_aggregate", "kpi_segment_health")
-    data = rows("SELECT segment, accounts, high_risk, medium_risk, inactive, avg_churn_estimate FROM kpi_segment_health WHERE org_id=? ORDER BY segment", c.org_id)
+    data = WAREHOUSE.segment_health(c.org_id)
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=["segment", "accounts", "high_risk", "medium_risk", "inactive", "avg_churn_estimate"])
     w.writeheader()
@@ -540,8 +559,23 @@ def integrations(c: Ctx = Depends(ctx)):
                     "env_url": con.execute("SELECT crm_env_url FROM organizations WHERE org_id=?", (c.org_id,)).fetchone()[0],
                     "tables": {t: cols for t, cols in crm_sync.TABLES.items()}},
             "erp": {"type": "CSV order import (synthetic)", "rows": con.execute("SELECT COUNT(*) FROM orders WHERE org_id=?", (c.org_id,)).fetchone()[0]},
+            "warehouse": warehouse_status(),
             "checkpoints": rows("SELECT table_name, last_modified FROM sync_checkpoints WHERE org_id=?", c.org_id),
             "runs": runs, "can_run": can(c.role, "run_sync"), "freshness": freshness(c.org_id)}
+
+
+def warehouse_status():
+    info = WAREHOUSE.info()
+    if isinstance(WAREHOUSE, SnowflakeWarehouse):
+        try:
+            days = WAREHOUSE.credits_by_day()
+            month = datetime.now(timezone.utc).strftime("%Y-%m")
+            info["credits_this_month"] = round(sum(d["credits"] or 0 for d in days if d["day"].startswith(month)), 3)
+            info["credits_by_day"] = days[-14:]
+        except WarehouseError as e:
+            info["cost_error"] = str(e)
+        info["monthly_cap_credits"] = 5
+    return info
 
 
 class SyncReq(BaseModel):

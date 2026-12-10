@@ -50,6 +50,15 @@ function Integrations() {
             </div>
           </> : <p className="muted">Only the platform admin can start a sync.</p>}
           <h3>ERP</h3><p className="small">{d.erp.type} · {d.erp.rows} order rows</p>
+          <h3>Analytics warehouse</h3>
+          {d.warehouse && <p className="small">
+            {d.warehouse.type === "snowflake"
+              ? <>Snowflake · {d.warehouse.database} · role {d.warehouse.role} (read-only) · warehouse {d.warehouse.warehouse}</>
+              : <>Local curated views (same SQL as the Snowflake views; Snowflake not connected in this run)</>}
+            {d.warehouse.last_query_ms != null && <> · last query {d.warehouse.last_query_ms} ms</>}
+            {d.warehouse.credits_this_month != null && <><br />Credits this month: {d.warehouse.credits_this_month} of {d.warehouse.monthly_cap_credits} (warehouse suspends at the cap)</>}
+            {d.warehouse.cost_error && <><br /><span className="muted">Cost view unavailable: {d.warehouse.cost_error}</span></>}
+          </p>}
         </div>
       </div>
       <div className="card" style={{ marginTop: 14 }}><h2>Sync history</h2>

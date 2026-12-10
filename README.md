@@ -6,7 +6,8 @@ AI brief in which every point links back to the record it came from.
 
 > **Demo with fictional data.** Two made-up companies, 210 made-up customers, synthetic orders and messages.
 > Dynamics 365 is **simulated** by a small fake Dataverse API. The web app is **Next.js/React** and sign-in is
-> **Firebase Authentication** (ID token verified by the API). AWS and Snowflake are **not connected yet**; see
+> **Firebase Authentication** (ID token verified by the API). The Snowflake layer (views, read-only role, cost cap,
+> loader) is written and tested offline but not yet run against a Snowflake account; AWS is **not connected yet**; see
 > [what is real and what is simulated](#what-is-real-and-what-is-simulated).
 
 ![Executive overview](docs/screenshots/2_overview.jpg)
@@ -72,7 +73,7 @@ flowchart LR
   DB --> CH["churn.py<br/>rules + tree model"]
   NLP --> DB
   CH --> DB
-  DB --> KPI["KPI views<br/>(Snowflake layer in production)"]
+  DB --> KPI["Curated KPI views<br/>(local, or Snowflake C360.CURATED)"]
   DB --> BR["brief.py<br/>local LLM + code checks"]
   OL["Ollama gemma3:1b<br/>(local)"] --- BR
   API["FastAPI app.py<br/>token check, membership,<br/>role, tenant filter, audit"] --> DB
@@ -89,7 +90,7 @@ flowchart LR
 | Python / FastAPI | FastAPI | same |
 | Dynamics 365 | Fake Dataverse API (`mock_dataverse.py`) | Same adapter against a real environment with an Entra app registration |
 | AWS | not used (runs on a laptop) | e.g. ECS/Lambda + Secrets Manager + RDS |
-| Snowflake | SQL views in SQLite (`kpi_*`) | Curated views + least-privilege role |
+| Snowflake | `C360_WAREHOUSE=sqlite` (default): the same curated views in SQLite. `C360_WAREHOUSE=snowflake`: `c360/warehouse.py` reads `C360.CURATED` as read-only role `C360_APP_READER` with key-pair sign-in | Same, with the organization's Snowflake account |
 | AI | scikit-learn + local Ollama | same, or a hosted model |
 
 ## Data dictionary (main tables)
@@ -142,7 +143,7 @@ All `/api` routes except dev sign-in need `Authorization: Bearer <token>` and `X
 * The CRM client secret stays on the server and is never logged; the adapter has no write methods and the fake API refuses writes.
 * The AI never sees contact emails or other customers. Text in customer messages is passed as data.
 
-`pytest` runs **66 tests**, all passing ([test report](reports/test_report.txt)). The ones the project guide asks for:
+`pytest` runs **78 tests**, all passing ([test report](reports/test_report.txt)). The ones the project guide asks for:
 
 | Guide test | Test(s) |
 |---|---|
@@ -158,6 +159,7 @@ All `/api` routes except dev sign-in need `Authorization: Bearer <token>` and `X
 | Admin changes audited and enforced | `test_org_admin_manages_members_and_it_takes_effect` (deactivation blocks the same token at once; cannot touch platform admin, self, or another org's user) |
 | Monitoring | `test_security_alerts_fire`, `test_freshness_reports_last_success_and_failures` |
 | Firebase identity | `test_firebase_auth.py`: wrong key, unknown key id, wrong audience or issuer, expired, empty uid, future auth time, HS256 swap and garbage all refused; uninvited or deactivated email refused; email bound to the first Firebase uid; dev sign-in off in Firebase mode |
+| Snowflake layer | `test_snowflake.py`: the Snowflake view SQL, run on the demo data, gives the same monthly sales, sentiment and segment numbers as the app and the raw orders (all segments, both orgs); a deliberately broken view is caught; the adapter signs in with the reader role and a key (no password), binds the org id, refuses unscoped SQL, reconnects once; the loader sends no names, emails or text, refreshes one org per transaction and rolls back on failure; the setup script gives the reader no RAW access and the loader no view access, with a credit cap that suspends |
 | Web app headers | `test_web.py`: each page's inline scripts allowed only by SHA-256 hash, no path traversal, framing blocked |
 | Also | activity feed and insights scoped to permitted customers, append-only audit, aggregate-only export, SQL-injection search, input limits, support-agent scope, recommendation routing only inside the org, incremental sync without duplicates, read-only adapter |
 
@@ -222,7 +224,7 @@ pip install -r requirements.txt
 python build_demo.py                                 # ~25 s: data, fake CRM sync, NLP, churn models
 cd frontend && npm ci && npm run build && cd ..      # Next.js static build into frontend/out
 uvicorn app:app --port 8810                          # open http://127.0.0.1:8810 (dev sign-in)
-pytest -q                                            # 66 tests
+pytest -q                                            # 78 tests
 ```
 
 ### Sign in with Firebase
@@ -249,6 +251,23 @@ On first sign-in the Firebase uid is bound to the invited email, so a different 
 The brief needs [Ollama](https://ollama.com) with `ollama pull gemma3:1b`; without it the app shows the code-written fallback.
 `python eval_nlp.py` and `python eval_brief.py` re-run the AI evaluations (slow on a laptop CPU).
 
+### Snowflake (curated views, read-only role, cost cap)
+
+Files in [`snowflake/`](snowflake), run in this order:
+
+| Step | Who runs it | What it does |
+|---|---|---|
+| `python snowflake_keys.py` | you, locally | Makes two key pairs in `config/` (private keys stay on the machine, git-ignored) |
+| `01_setup.sql` | ACCOUNTADMIN, Snowsight worksheet | XSMALL warehouse (auto-suspend 60 s, 60 s statement timeout), a **5-credit monthly cap that suspends the warehouse**, database `C360` with `RAW`, `CURATED`, `MONITOR`; roles `C360_LOADER` (write RAW only) and `C360_APP_READER` (read CURATED views only); two key-pair service users |
+| `python snowflake_load.py` | loader role | Creates RAW tables (`02_raw_tables.sql`) and copies each org's data: one transaction per org, only ids, dates, amounts, segments and model outputs (no names, emails, phones or message text) |
+| `03_curated_views.sql` | ACCOUNTADMIN | Secure aggregate views by org and segment: monthly sales, monthly case sentiment, segment churn health |
+| `04_cost_monitoring.sql` | ACCOUNTADMIN | A view of daily credits on `C360_WH` that the reader role may see; queries are tagged `c360-api` |
+
+Then put `{"account": "<account identifier>"}` in `config/snowflake.json` (git-ignored) and start the API with
+`C360_WAREHOUSE=snowflake`. The overview charts, the segment table and the CSV export then come from Snowflake, and the
+Integrations page shows the role, query time and credits used this month. The headline KPI tiles still come from the
+app database (they need 90-day windows); `test_kpis_reconcile_with_raw_data` checks they agree with the raw orders.
+
 ## Operations
 
 * **Freshness:** last successful CRM sync, failed or partial runs in 30 days, and a stale-data banner when there has been
@@ -264,9 +283,9 @@ The brief needs [Ollama](https://ollama.com) with `ollama pull gemma3:1b`; witho
 * **Real:** the API, permission checks, audit log, sync logic (paging, retries, checkpoints, partial failure), the
   models and their evaluation, the LLM brief and its checks, the Next.js UI, Firebase ID-token verification.
 * **Simulated / fictional:** all companies, customers, orders and messages; the Dynamics 365 environment (fake API).
-  The local demo can use dev sign-in (no passwords); the Firebase path is tested with locally signed tokens
-  until a Firebase project is connected.
-* **Not connected yet:** AWS hosting and Secrets Manager, Snowflake.
+  The local demo can use dev sign-in (no passwords); Firebase sign-in was also tested live (11 Dec 2026).
+* **Written and tested without an account:** the Snowflake setup, loader, views and adapter (see above).
+* **Not connected yet:** AWS hosting and Secrets Manager; a Snowflake account.
 
 ## Limitations and next steps
 
@@ -278,5 +297,5 @@ The brief needs [Ollama](https://ollama.com) with `ollama pull gemma3:1b`; witho
 * CRM deletions are not detected yet (only records marked inactive). A real adapter needs Dataverse change tracking.
 * Not deployed: there is no staging environment and no demo video yet. CI config is kept locally because the publishing
   token cannot add GitHub workflow files.
-* Next: AWS staging, a real Dataverse environment with an Entra app user, Snowflake views with a
-  read-only role, scheduled sync, and monitoring of model drift and user flags.
+* Next: AWS staging, a real Dataverse environment with an Entra app user, running the Snowflake scripts on a
+  trial account, scheduled sync, and monitoring of model drift and user flags.

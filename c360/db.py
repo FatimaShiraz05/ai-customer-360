@@ -53,19 +53,29 @@ CREATE TABLE IF NOT EXISTS audit_events (event_id INTEGER PRIMARY KEY AUTOINCREM
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 
--- Curated KPI views (the Snowflake layer in production): aggregates only, always grouped by org_id.
-CREATE VIEW IF NOT EXISTS kpi_monthly_sales AS
-    SELECT org_id, substr(order_date, 1, 7) AS month, COUNT(*) AS orders, SUM(amount_sen) / 100.0 AS sales_rm,
-           COUNT(DISTINCT account_number) AS buying_accounts
-    FROM orders GROUP BY org_id, month;
-CREATE VIEW IF NOT EXISTS kpi_case_monthly AS
-    SELECT c.org_id, substr(c.opened, 1, 7) AS month, COUNT(*) AS cases,
-           SUM(n.sentiment = 'negative') AS negative, SUM(n.sentiment = 'neutral') AS neutral, SUM(n.sentiment = 'positive') AS positive,
-           AVG(c.csat) AS csat_avg
-    FROM cases c LEFT JOIN case_nlp n ON n.org_id = c.org_id AND n.case_crm_id = c.crm_id GROUP BY c.org_id, month;
-CREATE VIEW IF NOT EXISTS kpi_segment_health AS
-    SELECT a.org_id, a.segment, COUNT(*) AS accounts, SUM(s.band = 'high') AS high_risk, SUM(s.band = 'medium') AS medium_risk,
-           SUM(s.band = 'inactive') AS inactive, ROUND(AVG(s.probability), 3) AS avg_churn_estimate
+-- Curated KPI views: the same shape and logic as snowflake/03_curated_views.sql (aggregates only, by org_id and segment).
+DROP VIEW IF EXISTS kpi_monthly_sales;
+CREATE VIEW kpi_monthly_sales AS
+    SELECT o.org_id, COALESCE(a.segment, '(none)') AS segment, substr(o.order_date, 1, 7) AS month, COUNT(*) AS orders,
+           SUM(o.amount_sen) / 100.0 AS sales_rm, COUNT(DISTINCT o.account_number) AS buying_accounts
+    FROM orders o LEFT JOIN accounts a ON a.org_id = o.org_id AND a.account_number = o.account_number
+    GROUP BY o.org_id, COALESCE(a.segment, '(none)'), substr(o.order_date, 1, 7);
+DROP VIEW IF EXISTS kpi_case_monthly;
+CREATE VIEW kpi_case_monthly AS
+    SELECT c.org_id, COALESCE(a.segment, '(none)') AS segment, substr(c.opened, 1, 7) AS month, COUNT(*) AS cases,
+           SUM(CASE WHEN n.sentiment = 'negative' THEN 1 ELSE 0 END) AS negative,
+           SUM(CASE WHEN n.sentiment = 'neutral' THEN 1 ELSE 0 END) AS neutral,
+           SUM(CASE WHEN n.sentiment = 'positive' THEN 1 ELSE 0 END) AS positive,
+           SUM(c.csat) AS csat_sum, COUNT(c.csat) AS csat_n
+    FROM cases c LEFT JOIN case_nlp n ON n.org_id = c.org_id AND n.case_crm_id = c.crm_id
+    LEFT JOIN accounts a ON a.org_id = c.org_id AND a.crm_id = c.account_crm_id
+    GROUP BY c.org_id, COALESCE(a.segment, '(none)'), substr(c.opened, 1, 7);
+DROP VIEW IF EXISTS kpi_segment_health;
+CREATE VIEW kpi_segment_health AS
+    SELECT a.org_id, a.segment, COUNT(*) AS accounts,
+           SUM(CASE WHEN s.band = 'high' THEN 1 ELSE 0 END) AS high_risk,
+           SUM(CASE WHEN s.band = 'medium' THEN 1 ELSE 0 END) AS medium_risk,
+           SUM(CASE WHEN s.band = 'inactive' THEN 1 ELSE 0 END) AS inactive, ROUND(AVG(s.probability), 3) AS avg_churn_estimate
     FROM accounts a LEFT JOIN churn_scores s ON s.org_id = a.org_id AND s.account_number = a.account_number
     GROUP BY a.org_id, a.segment;
 """

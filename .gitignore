@@ -9,3 +9,8 @@ reports/*.log
 
 # local Firebase web config (public identifiers, kept out of git anyway)
 config/firebase.web.json
+
+# Snowflake account settings and key pairs (private keys must never be committed)
+config/snowflake.json
+config/*.p8
+config/*.pub
