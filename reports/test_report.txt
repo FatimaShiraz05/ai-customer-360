@@ -1,0 +1,53 @@
+Test report: AI Customer 360
+Run: 2026-12-10T18:16Z, Python 3.12, Windows 11, command: pytest -v
+
+tests/test_brief.py::test_sources_are_scoped_to_one_account PASSED
+tests/test_brief.py::test_checks_reject_invented_ids_and_numbers PASSED
+tests/test_brief.py::test_good_bullets_kept_bad_dropped PASSED
+tests/test_brief.py::test_injection_text_is_data_and_other_customers_never_in_prompt PASSED
+tests/test_brief.py::test_ai_down_gives_fallback PASSED
+tests/test_crm_sync.py::test_full_sync_pages_and_maps PASSED
+tests/test_crm_sync.py::test_second_run_is_incremental_and_creates_no_duplicates PASSED
+tests/test_crm_sync.py::test_throttling_is_retried PASSED
+tests/test_crm_sync.py::test_broken_table_gives_partial_and_keeps_checkpoint PASSED
+tests/test_crm_sync.py::test_wrong_secret_fails_cleanly PASSED
+tests/test_crm_sync.py::test_crm_unreachable_fails_gracefully PASSED
+tests/test_crm_sync.py::test_reader_has_no_write_methods PASSED
+tests/test_crm_sync.py::test_fake_api_refuses_writes PASSED
+tests/test_features.py::test_kpis_reconcile_with_raw_data PASSED
+tests/test_features.py::test_segment_filter_only_counts_that_segment PASSED
+tests/test_features.py::test_activity_feed_is_scoped PASSED
+tests/test_features.py::test_insights_list_has_evidence_and_versions PASSED
+tests/test_features.py::test_themes_rules PASSED
+tests/test_features.py::test_org_admin_manages_members_and_it_takes_effect PASSED
+tests/test_features.py::test_security_alerts_fire PASSED
+tests/test_features.py::test_freshness_reports_last_success_and_failures PASSED
+tests/test_security.py::test_no_token_is_rejected PASSED
+tests/test_security.py::test_forged_token_is_rejected PASSED
+tests/test_security.py::test_expired_token_is_rejected PASSED
+tests/test_security.py::test_revoked_token_is_rejected PASSED
+tests/test_security.py::test_inactive_user_cannot_sign_in PASSED
+tests/test_security.py::test_org_a_user_cannot_use_org_b PASSED
+tests/test_security.py::test_org_a_user_cannot_open_org_b_customer_id PASSED
+tests/test_security.py::test_user_in_two_orgs_sees_only_the_org_in_header PASSED
+tests/test_security.py::test_support_agent_sees_only_assigned_customers PASSED
+tests/test_security.py::test_role_limits[u-evan-post-/api/integrations/sync-body0] PASSED
+tests/test_security.py::test_role_limits[u-evan-put-/api/settings-body1] PASSED
+tests/test_security.py::test_role_limits[u-evan-get-/api/customers-None] PASSED
+tests/test_security.py::test_role_limits[u-evan-get-/api/audit-None] PASSED
+tests/test_security.py::test_role_limits[u-devi-post-/api/integrations/sync-body4] PASSED
+tests/test_security.py::test_role_limits[u-devi-get-/api/customers/A0001-None] PASSED
+tests/test_security.py::test_role_limits[u-aisha-post-/api/integrations/sync-body6] PASSED
+tests/test_security.py::test_role_limits[u-aisha-put-/api/settings-body7] PASSED
+tests/test_security.py::test_role_limits[u-ben-get-/api/integrations-None] PASSED
+tests/test_security.py::test_role_limits[u-chen-get-/api/export/segments.csv-None] PASSED
+tests/test_security.py::test_denials_are_audited PASSED
+tests/test_security.py::test_audit_log_is_append_only PASSED
+tests/test_security.py::test_export_is_aggregate_only_and_audited PASSED
+tests/test_security.py::test_crm_partial_failure_and_throttling_fail_safely PASSED
+tests/test_security.py::test_logs_and_audit_contain_no_secrets PASSED
+tests/test_security.py::test_bad_input_is_rejected PASSED
+tests/test_security.py::test_end_to_end_employee_journey PASSED
+tests/test_security.py::test_recommendation_route_to_other_org_user_is_refused PASSED
+tests/test_security.py::test_token_lifetime_is_short PASSED
+============================= 49 passed in 29.03s =============================

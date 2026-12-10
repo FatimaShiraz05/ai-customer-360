@@ -12,7 +12,8 @@ const S = {token: sessionStorage.getItem("c360_token"), org: sessionStorage.getI
 
 const NAV = [
   ["overview", "Executive overview", "view_overview"], ["customers", "Customers", "view_customers"],
-  ["recommendations", "Recommendations", "decide_recommendation"], ["insights", "AI insights", "view_ai_quality"],
+  ["activity", "Customer activity", "view_customers"], ["insights", "AI insights", ["view_customers", "view_ai_quality"]],
+  ["recommendations", "Recommendations", "decide_recommendation"],
   ["integrations", "Integrations", "view_integrations"], ["audit", "Security & audit", "view_audit"], ["settings", "Settings", "view_settings"],
 ];
 
@@ -27,7 +28,7 @@ async function api(path, opts = {}) {
   return (r.headers.get("content-type") || "").includes("json") ? r.json() : r.text();
 }
 const perms = () => (S.me?.orgs.find(o => o.org_id === S.org)?.permissions) || [];
-const can = p => perms().includes(p);
+const can = p => Array.isArray(p) ? p.some(x => perms().includes(x)) : perms().includes(p);
 const role = () => S.me?.orgs.find(o => o.org_id === S.org)?.role;
 
 function errorBox(e) {
@@ -120,16 +121,31 @@ function kpiCard(k) {
 }
 
 // ---------------------------------------------------------------- pages
-async function overviewPage() {
+function freshnessNote(f) {
+  if (!f || !f.last_run) return `<div class="banner warn" role="status">CRM has never been synced.</div>`;
+  let out = "";
+  if (f.stale) out += `<div class="banner bad" role="status">Data may be stale: no successful CRM sync in the last ${f.stale_after_hours} hours (last success: ${esc(f.last_success || "never")}).</div>`;
+  if (f.last_run.status !== "success") out += `<div class="banner warn" role="status">Last CRM sync was <b>${esc(f.last_run.status)}</b> (${esc(f.last_run.finished)}). Records from these tables may be out of date: ${esc(Object.keys(JSON.parse(f.last_run.errors || "{}")).join(", ") || "all")}.</div>`;
+  return out;
+}
+function themeBars(t) {
+  const e = Object.entries(t || {}); if (!e.length) return empty("No negative messages in this period.");
+  const max = Math.max(...e.map(x => x[1]));
+  return `<table><tbody>${e.map(([k, v]) => `<tr><td style="width:45%">${esc(k)}</td><td><div class="meter" style="margin:4px 0" data-tip="${esc(k)}: ${v}"><i style="width:${v / max * 100}%;background:var(--bar)"></i></div></td><td class="num">${v}</td></tr>`).join("")}</tbody></table>`;
+}
+async function overviewPage(params) {
+  const segment = params?.get("segment") || "";
   main.innerHTML = loading(5);
-  const d = await api("/api/overview");
-  const sync = d.sync;
-  const syncNote = !sync ? `<div class="banner warn">CRM has never been synced.</div>` :
-    sync.status !== "success" ? `<div class="banner warn" role="status">Last CRM sync was <b>${esc(sync.status)}</b> (${esc(sync.finished)}). Some numbers may be out of date: ${esc(Object.keys(JSON.parse(sync.errors || "{}")).join(", "))}.</div>` : "";
+  const d = await api("/api/overview?" + new URLSearchParams({segment}));
+  const f = d.freshness, sync = f.last_run;
+  const syncNote = freshnessNote(f);
   const cs = d.case_sentiment, tot = cs.reduce((a, m) => ({n: a.n + m.negative, u: a.u + m.neutral, p: a.p + m.positive}), {n: 0, u: 0, p: 0});
   const all = tot.n + tot.u + tot.p || 1;
-  main.innerHTML = `<h1>${esc(d.org.name)}</h1><p class="muted small">${esc(d.org.about)} · data as of ${esc(d.as_of)} ·
-      CRM last synced ${sync ? esc(sync.finished) + " " + chip(sync.status) : "never"}</p>${syncNote}
+  main.innerHTML = `<div class="row"><h1>${esc(d.org.name)}</h1><span class="grow"></span>
+      <label class="small">Segment <select id="seg" aria-label="Filter by segment"><option value="">All segments</option>${d.segment_options.map(s => `<option ${s === segment ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label></div>
+    <p class="muted small">${esc(d.org.about)} · data as of ${esc(d.as_of)} · last successful CRM sync ${esc(f.last_success || "never")}
+      ${sync ? " · last run " + chip(sync.status) : ""} · ${f.failed_or_partial_30d} failed or partial sync(s) in 30 days</p>${syncNote}
+    ${segment ? `<div class="banner info">Showing segment <b>${esc(segment)}</b> only. <a href="#/overview">Show all</a></div>` : ""}
     <div class="grid kpis">${d.kpis.map(kpiCard).join("")}</div>
     <div class="grid two" style="margin-top:14px">
       <div class="card"><h2>Monthly sales</h2><p class="small muted">Last 12 months. The lighter bar is the current month (not finished yet).</p>
@@ -139,12 +155,15 @@ async function overviewPage() {
           <span style="flex:${tot.n};background:var(--bad)" data-tip="Negative: ${tot.n}"></span><span style="flex:${tot.u};background:var(--neu)" data-tip="Neutral: ${tot.u}"></span><span style="flex:${tot.p};background:var(--good)" data-tip="Positive: ${tot.p}"></span></div>
         <div class="legend"><span><i class="sw" style="background:var(--bad)"></i>Negative ${tot.n} (${pct(tot.n / all)})</span><span><i class="sw" style="background:var(--neu)"></i>Neutral ${tot.u}</span><span><i class="sw" style="background:var(--good)"></i>Positive ${tot.p}</span></div>
         <p class="small muted">Classified by model (see AI insights for its measured accuracy). Hover the bar for counts.</p>
+        <h2 style="margin-top:14px">What negative messages are about (90 days)</h2>${themeBars(d.negative_themes_90d)}
+        <p class="small muted">Themes come from simple keyword rules (code, not AI); one message can have several.</p>
         <h2 style="margin-top:14px">Health by segment</h2>
         <div class="scroll"><table><thead><tr><th>Segment</th><th class="num">Customers</th><th class="num">High risk</th><th class="num">Medium</th><th class="num">Inactive</th></tr></thead>
         <tbody>${d.segments.map(s => `<tr><td>${esc(s.segment)}</td><td class="num">${s.accounts}</td><td class="num">${s.high_risk}</td><td class="num">${s.medium_risk}</td><td class="num">${s.inactive}</td></tr>`).join("")}</tbody></table></div>
         <div class="row" style="margin-top:10px">${can("export_aggregate") ? `<button class="ghost" id="exp">Export segment table (CSV)</button><span class="small muted">Aggregates only; the export is logged.</span>` : ""}</div>
       </div></div>
     ${d.can_open_customers ? `<p><a href="#/customers?band=high">Open the high-risk customer list →</a></p>` : `<p class="small muted">Your role sees aggregates only. Customer-level records are limited to sales and support roles.</p>`}`;
+  $("#seg").addEventListener("change", e => { location.hash = "#/overview" + (e.target.value ? "?segment=" + encodeURIComponent(e.target.value) : ""); });
   $("#exp")?.addEventListener("click", async () => {
     const r = await fetch("/api/export/segments.csv", {headers: {Authorization: "Bearer " + S.token, "X-Org-Id": S.org}});
     const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = `segment_health_${S.org}.csv`; a.click();
@@ -283,12 +302,32 @@ function calib(c) {
   return `<table><thead><tr><th>Estimate range</th><th class="num">Customers</th><th class="num">Avg estimate</th><th class="num">Actually stopped</th></tr></thead><tbody>
     ${c.map(b => `<tr><td>${pct(b.from)}–${pct(b.to)}</td><td class="num">${b.n}</td><td class="num">${pct(b.mean_predicted)}</td><td class="num">${pct(b.observed_rate)}</td></tr>`).join("")}</tbody></table>`;
 }
-async function insightsPage() {
-  main.innerHTML = `<h1>AI insights &amp; quality</h1>` + loading(3);
+async function insightsPage(params) {
+  const kind = params?.get("kind") || "attention";
+  main.innerHTML = `<h1>AI insights</h1>` + loading(3);
+  let ev = "";
+  if (can("view_customers")) {
+    const x = await api("/api/insights?" + new URLSearchParams({kind, days: 90}));
+    const tab = (k, t) => `<a href="#/insights?kind=${k}" class="${k === kind ? "chip neutral" : ""}" style="padding:2px 8px">${t}</a>`;
+    ev = `<div class="card" style="margin-bottom:14px"><div class="row"><h2 style="margin:0">Messages that need attention</h2><span class="grow"></span>
+        ${tab("attention", "Negative or leaving")} ${tab("low_confidence", "Low confidence")} ${tab("all", "All")}</div>
+      <p class="small muted">Last 90 days, only customers you may open. Each row is a model output with its confidence and version; the message itself is the evidence. ${x.total} found.</p>
+      ${x.total ? `<div class="legend" style="margin-bottom:8px">${Object.entries(x.themes).map(([k, v]) => `<span class="chip neutral">${esc(k)} ${v}</span>`).join("")}</div>
+      <div class="scroll"><table><thead><tr><th>Customer</th><th>Message (evidence)</th><th>Model output</th><th></th></tr></thead><tbody>
+      ${x.items.slice(0, 60).map(i => `<tr><td><a href="#/customer/${esc(i.account_number)}">${esc(i.name)}</a><div class="small muted">${esc(i.case_number)} · ${esc(i.opened)} · ${esc(i.status)}</div>
+          ${i.band ? chip(i.band, i.band === "inactive" ? "inactive" : `churn ${pct(i.probability)}`) : ""}</td>
+        <td>${esc(i.description)}<div class="small muted">Themes: ${esc(i.themes.join(", ") || "none")}</div></td>
+        <td style="white-space:nowrap">${chip(i.sentiment)} ${pct(i.sentiment_conf)}<br>${chip(i.intent, i.intent.replace("_", " "))} ${pct(i.intent_conf)}${i.intent_conf < 0.5 ? " <b class='small'>low</b>" : ""}<div class="small muted">${esc(i.model_version)}</div></td>
+        <td>${i.flags ? `<span class="small muted">flagged ${i.flags}×</span>` : `<button class="ghost" data-flagcase="${esc(i.case_number)}">Flag as wrong</button>`}</td></tr>`).join("")}</tbody></table></div>` : empty("Nothing to show for this filter.")}</div>`;
+  }
+  if (!can("view_ai_quality")) {
+    main.innerHTML = `<h1>AI insights</h1>${ev}<p class="small muted">Model quality reports are shown to sales managers, analysts and the platform admin.</p>`;
+    bindFlags(); return;
+  }
   const d = await api("/api/ai-quality");
   const n = d.nlp, ch = d.churn;
-  const m = ch?.test;
-  main.innerHTML = `<h1>AI insights &amp; quality</h1><p class="muted small">How well each AI part works, measured on data it did not learn from. Low numbers are shown as they are.</p>
+  const m = ch?.test, be = d.brief_eval;
+  main.innerHTML = `<h1>AI insights</h1>${ev}<h2>Model quality</h2><p class="muted small">How well each AI part works, measured on data it did not learn from. Low numbers are shown as they are.</p>
     <div class="grid half">
     <div class="card"><h2>Sentiment &amp; intent of support messages</h2>${!n ? empty("Not evaluated yet. Run eval_nlp.py.") : `
       <p class="small muted">${n.n_test} held-out messages written from templates the model never saw (${n.n_train} for training). ${esc(n.held_out)}.</p>
@@ -306,15 +345,55 @@ async function insightsPage() {
       <h3>Calibration (tree model, test data)</h3>${calib(m.tree_model.calibration)}
       <p class="small muted">If "avg estimate" and "actually stopped" are close, the percentages can be read as real chances.</p>`}</div></div>
     <div class="grid half" style="margin-top:14px">
-      <div class="card"><h2>Customer briefs</h2>${d.briefs.length ? `<table><tbody>${d.briefs.map(b => `<tr><td>${chip(b.status, b.status)}</td><td class="num">${b.n} briefs</td><td class="num">avg ${b.avg_s?.toFixed(1)}s</td></tr>`).join("")}</tbody></table>
+      <div class="card"><h2>Customer briefs</h2>
+        ${be ? `<p class="small">Test run (${esc(be.model)}): ${be.ok}/${be.customers} briefs passed the code checks, ${be.points_rejected} AI sentences rejected, about ${be.avg_seconds}s each.
+          ${be.manual_review ? `<b>Read by hand: ${be.manual_review.accurate} of ${be.manual_review.ai_sentences} AI sentences accurate</b>, ${be.manual_review.imprecise} imprecise
+          (e.g. "${esc(be.manual_review.imprecise_examples[0].sentence)}" for a message that threatens to switch supplier).` : ""}</p><p class="small muted">${esc(be.note)}</p>` : ""}
+        <h3>Briefs generated in this organization</h3>${d.briefs.length ? `<table><tbody>${d.briefs.map(b => `<tr><td>${chip(b.status, b.status)}</td><td class="num">${b.n} briefs</td><td class="num">avg ${b.avg_s?.toFixed(1)}s</td></tr>`).join("")}</tbody></table>
         <p class="small muted">${d.brief_bullets_rejected} AI points were dropped by the code checks (unknown source, number not in source, or an email address).</p>` : empty("No briefs generated yet.")}</div>
-      <div class="card"><h2>Flags from users</h2>${d.flags.length ? `<table><tbody>${d.flags.map(f => `<tr><td>${esc(f.kind)}</td><td>${esc(f.ref)}</td><td class="small muted">${esc(f.user_id)} · ${esc(f.created_at)}</td></tr>`).join("")}</tbody></table>` : empty("No flags yet. People can flag a wrong label or estimate on the customer page.")}</div></div>`;
+      <div class="card"><h2>Negative message themes (90 days)</h2>${themeBars(d.negative_themes_90d)}
+        <details class="small"><summary>Keyword rules</summary>${Object.entries(d.theme_rules).map(([k, v]) => `<div><b>${esc(k)}</b>: <code>${esc(v)}</code></div>`).join("")}</details>
+        <h2 style="margin-top:14px">Flags from users</h2>${d.flags.length ? `<table><tbody>${d.flags.map(f => `<tr><td>${esc(f.kind)}</td><td>${esc(f.ref)}</td><td class="small muted">${esc(f.user_id)} · ${esc(f.created_at)}</td></tr>`).join("")}</tbody></table>` : empty("No flags yet. People can flag a wrong label or estimate on the customer page.")}</div></div>`;
+  bindFlags();
+}
+function bindFlags() {
+  main.querySelectorAll("[data-flagcase]").forEach(b => b.addEventListener("click", async () => {
+    try { await api("/api/insights/flag", {method: "POST", body: JSON.stringify({kind: "intent", ref: "case:" + b.dataset.flagcase, reason: "flagged from AI insights"})});
+      b.replaceWith(Object.assign(document.createElement("span"), {className: "small muted", textContent: "Flagged, thank you"})); }
+    catch (err) { b.insertAdjacentHTML("afterend", errorBox(err)); }
+  }));
+}
+
+async function activityPage(params) {
+  const type = params.get("type") || "", days = params.get("days") || "30", q = params.get("q") || "", page = +params.get("page") || 1;
+  main.innerHTML = `<h1>Customer activity</h1>` + loading(1);
+  const d = await api("/api/activity?" + new URLSearchParams({type, days, q, page, size: 50}));
+  const pages = Math.max(1, Math.ceil(d.total / d.size));
+  const label = {order: "Orders", case: "Support cases", phonecall: "Calls", email: "Emails", appointment: "Meetings"};
+  main.innerHTML = `<h1>Customer activity</h1><p class="muted small">Orders (ERP), support cases and sales activities (CRM), newest first. Only customers you may open.</p>
+    ${d.scope === "assigned" ? `<div class="banner info">Showing activity for your assigned customers only.</div>` : ""}
+    <form class="filters" id="af"><input type="search" name="q" value="${esc(q)}" placeholder="Customer name or number" aria-label="Customer">
+      <select name="type" aria-label="Activity type"><option value="">All types</option>${d.types.map(t => `<option value="${t}" ${t === type ? "selected" : ""}>${label[t]}</option>`).join("")}</select>
+      <select name="days" aria-label="Period">${[7, 30, 90, 365].map(n => `<option value="${n}" ${String(n) === days ? "selected" : ""}>Last ${n} days</option>`).join("")}</select><button>Apply</button></form>
+    ${!d.items.length ? empty("No activity for these filters.") : `<div class="card scroll"><table><thead><tr><th>Date</th><th>Type</th><th>Customer</th><th>What happened</th><th>Source</th></tr></thead><tbody>
+      ${d.items.map(e => `<tr><td class="small" style="white-space:nowrap">${esc(e.day)}</td><td>${chip(e.kind === "case" ? "medium" : "neutral", label[e.kind] ? label[e.kind].replace(/s$/, "") : e.kind)}</td>
+        <td><a href="#/customer/${esc(e.account_number)}">${esc(e.name)}</a></td>
+        <td class="small">${esc(e.text)}${e.sentiment ? " " + chip(e.sentiment) + " " + chip(e.intent, e.intent.replace("_", " ")) : ""}</td>
+        <td class="small" style="white-space:nowrap">${e.crm_link ? `<a href="${esc(e.crm_link)}" rel="noopener" data-tip="Opens the record in Dynamics 365 (simulated environment, so it will not load)">CRM record</a>` : esc(e.ref || "ERP")}</td></tr>`).join("")}</tbody></table>
+      <div class="pager"><span class="small muted">${d.total} events since ${esc(d.since)} · page ${d.page} of ${pages}</span>
+        <button class="ghost" id="aprev" ${d.page <= 1 ? "disabled" : ""}>Newer</button><button class="ghost" id="anext" ${d.page >= pages ? "disabled" : ""}>Older</button></div></div>`}`;
+  const go = p => { const f = new FormData($("#af")); f.set("page", p); location.hash = "#/activity?" + new URLSearchParams(f); };
+  $("#af").addEventListener("submit", e => { e.preventDefault(); go(1); });
+  $("#aprev")?.addEventListener("click", () => go(d.page - 1)); $("#anext")?.addEventListener("click", () => go(d.page + 1));
 }
 
 async function integrationsPage() {
   main.innerHTML = `<h1>Integrations</h1>` + loading(2);
   const d = await api("/api/integrations");
-  main.innerHTML = `<h1>Integrations</h1>
+  const f = d.freshness;
+  main.innerHTML = `<h1>Integrations</h1>${freshnessNote(f)}
+    <p class="small muted">Last successful sync ${esc(f.last_success || "never")}${f.hours_since_success != null ? ` (${f.hours_since_success} h ago)` : ""} ·
+      ${f.failed_or_partial_30d} failed or partial run(s) in 30 days · data counts as stale after ${f.stale_after_hours} h.</p>
     <div class="grid half"><div class="card"><h2>CRM: ${esc(d.crm.type)}</h2><p class="small">${esc(d.crm.mode)} · ${esc(d.crm.env_url)}</p>
       <h3>Columns read (only these)</h3>${Object.entries(d.crm.tables).map(([t, c]) => `<div class="small"><b>${esc(t)}</b>: <span class="muted">${esc(c.join(", "))}</span></div>`).join("")}
       <h3>Checkpoints (incremental sync)</h3>${d.checkpoints.map(c => `<div class="small">${esc(c.table_name)}: changes after ${esc(c.last_modified)}</div>`).join("")}</div>
@@ -339,13 +418,32 @@ async function integrationsPage() {
 async function auditPage(params) {
   const outcome = params.get("outcome") || "", page = +params.get("page") || 1;
   main.innerHTML = `<h1>Security &amp; audit</h1>` + loading(1);
-  const d = await api(`/api/audit?${new URLSearchParams({outcome, page, size: 50})}`);
-  main.innerHTML = `<h1>Security &amp; audit</h1><p class="muted small">Append-only log: the database refuses edits and deletes. No tokens, secrets or message text are stored here.</p>
+  const [d, sec] = [await api(`/api/audit?${new URLSearchParams({outcome, page, size: 50})}`), await api("/api/security")];
+  main.innerHTML = `<h1>Security &amp; audit</h1>
+    ${sec.alerts.length ? sec.alerts.map(a => `<div class="banner warn" role="status">⚠ ${esc(a.text)}</div>`).join("") : `<div class="banner info">No alerts in the last 24 hours.</div>`}
+    <div class="grid half">
+      <div class="card"><h2>Access failures, last 24 hours</h2>${sec.denied.length ? `<table><thead><tr><th>Who</th><th>Tried to</th><th class="num">Times</th></tr></thead><tbody>
+        ${sec.denied.map(x => `<tr><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td class="num">${x.n}</td></tr>`).join("")}</tbody></table>` : empty("No denied requests.")}
+        <h3>Exports, last 24 hours</h3>${sec.exports.length ? sec.exports.map(x => `<div class="small">${esc(x.actor)}: ${x.n}</div>`).join("") : empty("No exports.")}
+        <details class="small" style="margin-top:8px"><summary>Alert rules</summary><ul class="plain">${sec.alert_rules.map(r => `<li>${esc(r)}</li>`).join("")}</ul></details></div>
+      <div class="card"><h2>Users and roles</h2><div class="scroll"><table><thead><tr><th>User</th><th>Role</th><th>Status</th>${sec.can_manage ? "<th></th>" : ""}</tr></thead><tbody>
+        ${sec.members.map(m => `<tr><td>${esc(m.name)}<div class="small muted">${esc(m.user_id)}</div></td>
+          <td>${sec.can_manage && m.role !== "platform_admin" && m.user_id !== S.me.user_id ? `<select data-role="${esc(m.user_id)}" aria-label="Role of ${esc(m.name)}">${sec.assignable_roles.map(r => `<option ${r === m.role ? "selected" : ""}>${r}</option>`).join("")}</select>` : esc(m.role)}</td>
+          <td>${chip(m.status === "active" ? "ok" : "inactive", m.status)}</td>
+          ${sec.can_manage ? `<td>${m.role !== "platform_admin" && m.user_id !== S.me.user_id ? `<button class="ghost" data-status="${esc(m.user_id)}" data-to="${m.status === "active" ? "inactive" : "active"}">${m.status === "active" ? "Deactivate" : "Reactivate"}</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div>
+        <p class="small muted">${sec.can_manage ? "Changes take effect on the user's next request and are written to the audit log." : "Only the organization admin can change roles."}</p><div id="memres"></div></div></div>
+    <h2 style="margin-top:14px">Audit log</h2><p class="muted small">Append-only: the database refuses edits and deletes. No tokens, secrets or message text are stored here.</p>
     <div class="filters"><a href="#/audit">All</a> · <a href="#/audit?outcome=denied">Denied only</a> · <a href="#/audit?outcome=allowed">Allowed only</a></div>
     <div class="card scroll"><table><thead><tr><th>Time (UTC)</th><th>Who</th><th>Action</th><th>Resource</th><th>Result</th><th>Detail</th></tr></thead><tbody>
     ${d.items.map(e => `<tr><td class="small">${esc(e.ts)}</td><td>${esc(e.actor)}</td><td>${esc(e.action)}</td><td class="small">${esc(e.resource)}</td><td>${chip(e.outcome)}</td><td class="small muted">${esc(e.detail || "")}</td></tr>`).join("")}</tbody></table>
     <div class="pager"><span class="small muted">${d.total} events</span>${page > 1 ? `<a href="#/audit?${new URLSearchParams({outcome, page: page - 1})}">Newer</a>` : ""}
     ${page * 50 < d.total ? `<a href="#/audit?${new URLSearchParams({outcome, page: page + 1})}">Older</a>` : ""}</div></div>`;
+  const change = async (uid, body) => {
+    try { await api("/api/members/" + encodeURIComponent(uid), {method: "PUT", body: JSON.stringify(body)}); auditPage(params); }
+    catch (err) { $("#memres").innerHTML = errorBox(err); }
+  };
+  main.querySelectorAll("[data-role]").forEach(s => s.addEventListener("change", () => change(s.dataset.role, {role: s.value})));
+  main.querySelectorAll("[data-status]").forEach(b => b.addEventListener("click", () => change(b.dataset.status, {status: b.dataset.to})));
 }
 
 async function settingsPage() {
@@ -376,11 +474,12 @@ async function route() {
   if (!page || (allowed && !can(allowed[2]))) { const first = NAV.find(n => can(n[2])); if (first && page !== first[0]) { location.hash = "#/" + first[0]; return; } }
   try {
     if (!S.org) main.innerHTML = `<div class="banner bad">You have no active membership in any organization.</div>`;
-    else if (page === "overview") await overviewPage();
+    else if (page === "overview") await overviewPage(params);
+    else if (page === "activity") await activityPage(params);
     else if (page === "customers") await customersPage(params);
     else if (page === "customer") await customerPage(arg);
     else if (page === "recommendations") await recommendationsPage();
-    else if (page === "insights") await insightsPage();
+    else if (page === "insights") await insightsPage(params);
     else if (page === "integrations") await integrationsPage();
     else if (page === "audit") await auditPage(params);
     else if (page === "settings") await settingsPage();

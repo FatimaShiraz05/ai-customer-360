@@ -10,7 +10,7 @@ import io
 import json
 import os
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from c360 import brief, churn, crm_sync, db, security, synthetic
+from c360 import brief, churn, crm_sync, db, security, synthetic, themes
 from c360.mock_dataverse import FakeDataverse
 from c360.security import AuthError, audit, can
 
@@ -138,61 +138,105 @@ def logout(authorization: str = Header("")):
 
 
 # ------------------------------------------------------------------ KPIs
-def kpi_catalog(org_id):
-    last_sync = con.execute("SELECT finished FROM sync_runs WHERE org_id=? AND status IN ('success','partial') ORDER BY run_id DESC LIMIT 1",
-                            (org_id,)).fetchone()
-    synced = last_sync[0] if last_sync else None
+def freshness(org_id):
+    """Last successful CRM sync, failed runs in the last 30 days, and whether the data is stale."""
+    last_ok = con.execute("SELECT finished FROM sync_runs WHERE org_id=? AND status='success' ORDER BY run_id DESC LIMIT 1", (org_id,)).fetchone()
+    last_any = rows("SELECT run_id, started, finished, status, counts, errors FROM sync_runs WHERE org_id=? ORDER BY run_id DESC LIMIT 1", org_id)
+    since = security.iso(security.now() - timedelta(days=30))
+    failed = con.execute("SELECT COUNT(*) FROM sync_runs WHERE org_id=? AND status IN ('failed','partial') AND started >= ?",
+                         (org_id, since)).fetchone()[0]
+    stale_hours = float(setting(org_id, "stale_after_hours", 24))
+    age = None
+    if last_ok:
+        age = (security.now() - datetime.fromisoformat(last_ok[0].replace("Z", "+00:00"))).total_seconds() / 3600
+    return {"last_success": last_ok[0] if last_ok else None, "last_run": last_any[0] if last_any else None,
+            "failed_or_partial_30d": failed, "hours_since_success": round(age, 1) if age is not None else None,
+            "stale": age is None or age > stale_hours, "stale_after_hours": stale_hours}
+
+
+def seg_filter(org_id, segment, col="account_number"):
+    """SQL fragment limiting rows to one segment of THIS org (empty when no segment chosen)."""
+    if not segment:
+        return "", []
+    return f" AND {col} IN (SELECT account_number FROM accounts WHERE org_id=? AND segment=?)", [org_id, segment]
+
+
+def kpi_catalog(org_id, segment=""):
+    synced = freshness(org_id)["last_success"]
     nlp_t = con.execute("SELECT MAX(created_at) FROM case_nlp WHERE org_id=?", (org_id,)).fetchone()[0]
     score_t = con.execute("SELECT MAX(as_of) FROM churn_scores WHERE org_id=?", (org_id,)).fetchone()[0]
-    start90 = (AS_OF - timedelta(days=89)).isoformat()
+    start90, end = (AS_OF - timedelta(days=89)).isoformat(), AS_OF.isoformat()
     prev = ((AS_OF - timedelta(days=179)).isoformat(), (AS_OF - timedelta(days=90)).isoformat())
-    q = lambda sql, *a: con.execute(sql, (org_id, *a)).fetchone()[0]   # noqa: E731
-    sales90 = q("SELECT COALESCE(SUM(amount_sen),0)/100.0 FROM orders WHERE org_id=? AND order_date BETWEEN ? AND ?", start90, AS_OF.isoformat())
-    salesprev = q("SELECT COALESCE(SUM(amount_sen),0)/100.0 FROM orders WHERE org_id=? AND order_date BETWEEN ? AND ?", *prev)
-    active = q("SELECT COUNT(DISTINCT account_number) FROM orders WHERE org_id=? AND order_date BETWEEN ? AND ?", start90, AS_OF.isoformat())
-    high = q("SELECT COUNT(*) FROM churn_scores WHERE org_id=? AND band='high'")
-    scored = q("SELECT COUNT(*) FROM churn_scores WHERE org_id=? AND probability IS NOT NULL")
-    neg = q("""SELECT COUNT(*) FROM cases c JOIN case_nlp n ON n.org_id=c.org_id AND n.case_crm_id=c.crm_id
-               WHERE c.org_id=? AND n.sentiment='negative' AND c.opened BETWEEN ? AND ?""", start90, AS_OF.isoformat())
-    cases90 = q("SELECT COUNT(*) FROM cases WHERE org_id=? AND opened BETWEEN ? AND ?", start90, AS_OF.isoformat())
-    open7 = q("SELECT COUNT(*) FROM cases WHERE org_id=? AND status='open' AND opened < ?", (AS_OF - timedelta(days=7)).isoformat())
+    so, so_a = seg_filter(org_id, segment)                                   # orders / churn_scores by account_number
+    sc, sc_a = "", []                                                       # cases by crm id
+    if segment:
+        sc, sc_a = " AND c.account_crm_id IN (SELECT crm_id FROM accounts WHERE org_id=? AND segment=?)", [org_id, segment]
+
+    def q(sql, *a):
+        return con.execute(sql, (org_id, *a)).fetchone()[0]
+    sales90 = q(f"SELECT COALESCE(SUM(amount_sen),0)/100.0 FROM orders WHERE org_id=? AND order_date BETWEEN ? AND ?{so}", start90, end, *so_a)
+    salesprev = q(f"SELECT COALESCE(SUM(amount_sen),0)/100.0 FROM orders WHERE org_id=? AND order_date BETWEEN ? AND ?{so}", *prev, *so_a)
+    active = q(f"SELECT COUNT(DISTINCT account_number) FROM orders WHERE org_id=? AND order_date BETWEEN ? AND ?{so}", start90, end, *so_a)
+    customers = q(f"SELECT COUNT(*) FROM accounts WHERE org_id=?{so}", *so_a)
+    high = q(f"SELECT COUNT(*) FROM churn_scores WHERE org_id=? AND band='high'{so}", *so_a)
+    scored = q(f"SELECT COUNT(*) FROM churn_scores WHERE org_id=? AND probability IS NOT NULL{so}", *so_a)
+    neg = q(f"""SELECT COUNT(*) FROM cases c JOIN case_nlp n ON n.org_id=c.org_id AND n.case_crm_id=c.crm_id
+               WHERE c.org_id=? AND n.sentiment='negative' AND c.opened BETWEEN ? AND ?{sc}""", start90, end, *sc_a)
+    cases90 = q(f"SELECT COUNT(*) FROM cases c WHERE c.org_id=? AND c.opened BETWEEN ? AND ?{sc}", start90, end, *sc_a)
+    open7 = q(f"SELECT COUNT(*) FROM cases c WHERE c.org_id=? AND c.status='open' AND c.opened < ?{sc}", (AS_OF - timedelta(days=7)).isoformat(), *sc_a)
+    scope = f" (segment: {segment})" if segment else ""
     return [
         {"id": "sales_90d", "label": "Sales, last 90 days", "value": round(sales90), "unit": "RM",
          "compare": {"label": "previous 90 days", "value": round(salesprev)},
-         "definition": "Sum of order amounts with order date in the window", "source": "ERP orders (CSV import) -> kpi view",
-         "window": f"{start90} to {AS_OF}", "updated": AS_OF.isoformat()},
-        {"id": "active_accounts", "label": "Buying customers, 90 days", "value": active, "unit": "accounts",
-         "definition": "Distinct customers with at least one order in the window", "source": "ERP orders",
-         "window": f"{start90} to {AS_OF}", "updated": AS_OF.isoformat()},
+         "definition": "Sum of order amounts with order date in the window" + scope, "source": "ERP orders (CSV import) -> kpi view",
+         "window": f"{start90} to {end}", "updated": end},
+        {"id": "active_accounts", "label": "Buying customers, 90 days", "value": active, "unit": f"of {customers} customers",
+         "definition": "Distinct customers with at least one order in the window" + scope, "source": "ERP orders; customer count from Dynamics accounts",
+         "window": f"{start90} to {end}", "updated": end},
         {"id": "high_risk", "label": "High churn-risk customers", "value": high, "unit": f"of {scored} scored",
-         "definition": f"Churn estimate at or above the alert threshold ({setting(org_id, 'churn_threshold')}); an estimate, not a fact",
+         "definition": f"Churn estimate at or above the alert threshold ({setting(org_id, 'churn_threshold')}); an estimate, not a fact" + scope,
          "source": f"model {setting(org_id, 'churn_model')}", "window": "next 90 days", "updated": score_t},
         {"id": "negative_cases", "label": "Negative messages, 90 days", "value": neg, "unit": f"of {cases90} cases",
-         "definition": "Support cases classified negative by the sentiment model", "source": "Dynamics cases + NLP model",
-         "window": f"{start90} to {AS_OF}", "updated": nlp_t},
+         "definition": "Support cases classified negative by the sentiment model" + scope, "source": "Dynamics cases + NLP model",
+         "window": f"{start90} to {end}", "updated": nlp_t},
         {"id": "open_cases_7d", "label": "Cases open > 7 days", "value": open7, "unit": "cases",
-         "definition": "Cases not resolved and opened more than 7 days ago", "source": "Dynamics cases (synced)",
-         "window": f"as of {AS_OF}", "updated": synced},
+         "definition": "Cases not resolved and opened more than 7 days ago" + scope, "source": "Dynamics cases (synced)",
+         "window": f"as of {end}", "updated": synced},
     ]
 
 
 @app.get("/api/overview")
-def overview(c: Ctx = Depends(ctx)):
+def overview(c: Ctx = Depends(ctx), segment: str = ""):
     c.require("view_overview")
-    months = rows("SELECT month, orders, sales_rm, buying_accounts FROM kpi_monthly_sales WHERE org_id=? AND month >= ? ORDER BY month",
-                  c.org_id, (AS_OF - timedelta(days=365)).strftime("%Y-%m"))
+    segs = [r[0] for r in con.execute("SELECT DISTINCT segment FROM accounts WHERE org_id=? ORDER BY 1", (c.org_id,))]
+    if segment and segment not in segs:
+        raise HTTPException(400, "unknown segment")
+    start = (AS_OF - timedelta(days=365)).strftime("%Y-%m")
+    so, so_a = seg_filter(c.org_id, segment)
+    months = rows(f"""SELECT substr(order_date,1,7) AS month, COUNT(*) AS orders, SUM(amount_sen)/100.0 AS sales_rm,
+                      COUNT(DISTINCT account_number) AS buying_accounts FROM orders
+                      WHERE org_id=? AND substr(order_date,1,7) >= ?{so} GROUP BY month ORDER BY month""", c.org_id, start, *so_a)
     for m in months:
         m["partial"] = m["month"] == AS_OF.strftime("%Y-%m")
-    sync = rows("SELECT run_id, started, finished, status, counts, errors FROM sync_runs WHERE org_id=? ORDER BY run_id DESC LIMIT 1", c.org_id)
+    sc = " AND c.account_crm_id IN (SELECT crm_id FROM accounts WHERE org_id=? AND segment=?)" if segment else ""
+    sc_a = [c.org_id, segment] if segment else []
+    sentiment = rows(f"""SELECT substr(c.opened,1,7) AS month, COUNT(*) AS cases, SUM(n.sentiment='negative') AS negative,
+                         SUM(n.sentiment='neutral') AS neutral, SUM(n.sentiment='positive') AS positive
+                         FROM cases c LEFT JOIN case_nlp n ON n.org_id=c.org_id AND n.case_crm_id=c.crm_id
+                         WHERE c.org_id=? AND substr(c.opened,1,7) >= ?{sc} GROUP BY month ORDER BY month""", c.org_id, start, *sc_a)
+    theme_rows = con.execute(f"""SELECT c.description FROM cases c JOIN case_nlp n ON n.org_id=c.org_id AND n.case_crm_id=c.crm_id
+                                 WHERE c.org_id=? AND n.sentiment='negative' AND c.opened >= ?{sc}""",
+                             (c.org_id, (AS_OF - timedelta(days=89)).isoformat(), *sc_a)).fetchall()
     return {
         "org": dict(con.execute("SELECT org_id, name, about FROM organizations WHERE org_id=?", (c.org_id,)).fetchone()),
-        "as_of": AS_OF.isoformat(), "kpis": kpi_catalog(c.org_id), "monthly_sales": months,
-        "case_sentiment": rows("SELECT month, cases, negative, neutral, positive, csat_avg FROM kpi_case_monthly WHERE org_id=? AND month >= ? ORDER BY month",
-                               c.org_id, (AS_OF - timedelta(days=365)).strftime("%Y-%m")),
+        "as_of": AS_OF.isoformat(), "segment": segment, "segment_options": segs,
+        "kpis": kpi_catalog(c.org_id, segment), "monthly_sales": months, "case_sentiment": sentiment,
+        "negative_themes_90d": themes.count([r[0] for r in theme_rows]),
         "segments": rows("SELECT segment, accounts, high_risk, medium_risk, inactive, avg_churn_estimate FROM kpi_segment_health WHERE org_id=? ORDER BY segment", c.org_id),
-        "sync": sync[0] if sync else None,
+        "sync": freshness(c.org_id)["last_run"], "freshness": freshness(c.org_id),
         "can_open_customers": can(c.role, "view_customers"),
     }
+
 
 
 @app.get("/api/export/segments.csv")
@@ -413,10 +457,23 @@ def ai_quality(c: Ctx = Depends(ctx)):
                 nlp_rep[k].pop("errors", None)
     briefs = rows("SELECT status, COUNT(*) n, AVG(seconds) avg_s FROM briefs WHERE org_id=? GROUP BY status", c.org_id)
     rejected = sum(len(json.loads(r[0])) for r in con.execute("SELECT rejected FROM briefs WHERE org_id=?", (c.org_id,)))
+    neg = [r[0] for r in con.execute("""SELECT c.description FROM cases c JOIN case_nlp n ON n.org_id=c.org_id AND n.case_crm_id=c.crm_id
+                                         WHERE c.org_id=? AND n.sentiment='negative' AND c.opened >= ?""",
+                                      (c.org_id, (AS_OF - timedelta(days=89)).isoformat()))]
     return {"nlp": nlp_rep, "churn": churn_rep, "briefs": briefs, "brief_bullets_rejected": rejected,
+            "negative_themes_90d": themes.count(neg), "theme_rules": themes.RULES,
+            "brief_eval": _brief_eval(),
             "flags": rows("SELECT kind, ref, reason, user_id, created_at FROM insight_flags WHERE org_id=? ORDER BY flag_id DESC LIMIT 50", c.org_id),
             "low_confidence_cases": con.execute("SELECT COUNT(*) FROM case_nlp WHERE org_id=? AND intent_conf < 0.5", (c.org_id,)).fetchone()[0],
             "cases_classified": con.execute("SELECT COUNT(*) FROM case_nlp WHERE org_id=?", (c.org_id,)).fetchone()[0]}
+
+
+def _brief_eval():
+    p = ROOT / "reports" / "brief_eval.json"
+    if not p.exists():
+        return None
+    r = json.loads(p.read_text(encoding="utf-8"))
+    return {k: r.get(k) for k in ("model", "customers", "ok", "fallback", "points_kept", "points_rejected", "avg_seconds", "manual_review", "note")}
 
 
 # ------------------------------------------------------------------ integrations (admin)
@@ -431,7 +488,7 @@ def integrations(c: Ctx = Depends(ctx)):
                     "tables": {t: cols for t, cols in crm_sync.TABLES.items()}},
             "erp": {"type": "CSV order import (synthetic)", "rows": con.execute("SELECT COUNT(*) FROM orders WHERE org_id=?", (c.org_id,)).fetchone()[0]},
             "checkpoints": rows("SELECT table_name, last_modified FROM sync_checkpoints WHERE org_id=?", c.org_id),
-            "runs": runs, "can_run": can(c.role, "run_sync")}
+            "runs": runs, "can_run": can(c.role, "run_sync"), "freshness": freshness(c.org_id)}
 
 
 class SyncReq(BaseModel):
@@ -501,6 +558,144 @@ def put_settings(body: SettingChange, c: Ctx = Depends(ctx)):
                        WHERE org_id=? AND probability IS NOT NULL""", (t, t / 2, c.org_id))
     audit(con, c.user_id, c.org_id, "change_settings", "churn_threshold", "allowed", {"old": old, "new": body.churn_threshold})
     return {"churn_threshold": body.churn_threshold}
+
+
+# ------------------------------------------------------------------ customer activity (org-wide feed)
+ACTIVITY_TYPES = ("order", "case", "phonecall", "email", "appointment")
+
+
+@app.get("/api/activity")
+def activity(c: Ctx = Depends(ctx), type: str = "", days: int = Query(30, ge=1, le=365), q: str = "",
+             page: int = Query(1, ge=1), size: int = Query(50, ge=1, le=100)):
+    """Chronological CRM, support and order events for the customers this user may open."""
+    c.require("view_customers")
+    if type and type not in ACTIVITY_TYPES:
+        raise HTTPException(400, "unknown activity type")
+    allowed = c.accounts()
+    since = (AS_OF - timedelta(days=days - 1)).isoformat()
+    env = con.execute("SELECT crm_env_url FROM organizations WHERE org_id=?", (c.org_id,)).fetchone()[0]
+    acc_where, acc_args = "", []
+    if allowed is not None:
+        if not allowed:
+            return {"total": 0, "items": [], "scope": "assigned", "types": ACTIVITY_TYPES}
+        acc_where = f" AND a.account_number IN ({','.join('?' * len(allowed))})"
+        acc_args = sorted(allowed)
+    if q:
+        acc_where += " AND (a.name LIKE ? OR a.account_number LIKE ?)"
+        acc_args += [f"%{q}%", f"%{q}%"]
+    parts, args = [], []
+    if type in ("", "order"):
+        parts.append(f"""SELECT o.order_date AS day, 'order' AS kind, a.account_number, a.name,
+                         'Order ' || o.order_id || ': RM ' || printf('%,.2f', o.amount_sen / 100.0) AS text,
+                         'order:' || o.order_id AS ref, NULL AS crm_link, NULL AS sentiment, NULL AS intent
+                         FROM orders o JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
+                         WHERE o.org_id=? AND o.order_date >= ?{acc_where}""")
+        args += [c.org_id, since, *acc_args]
+    if type in ("", "case"):
+        parts.append(f"""SELECT k.opened AS day, 'case' AS kind, a.account_number, a.name,
+                         'Case ' || k.case_number || ' (' || k.status || '): ' || k.title AS text, 'case:' || k.case_number AS ref,
+                         ? || '/main.aspx?pagetype=entityrecord&etn=incident&id=' || k.crm_id AS crm_link, n.sentiment, n.intent
+                         FROM cases k JOIN accounts a ON a.org_id=k.org_id AND a.crm_id=k.account_crm_id
+                         LEFT JOIN case_nlp n ON n.org_id=k.org_id AND n.case_crm_id=k.crm_id
+                         WHERE k.org_id=? AND k.opened >= ?{acc_where}""")
+        args += [env, c.org_id, since, *acc_args]
+    if type in ("", "phonecall", "email", "appointment"):
+        t_where = " AND x.type=?" if type else ""
+        parts.append(f"""SELECT x.day AS day, x.type AS kind, a.account_number, a.name, x.subject AS text, NULL AS ref,
+                         ? || '/main.aspx?pagetype=entityrecord&etn=' || x.type || '&id=' || x.crm_id AS crm_link, NULL AS sentiment, NULL AS intent
+                         FROM activities x JOIN accounts a ON a.org_id=x.org_id AND a.crm_id=x.account_crm_id
+                         WHERE x.org_id=? AND x.day >= ?{t_where}{acc_where}""")
+        args += [env, c.org_id, since, *([type] if type else []), *acc_args]
+    union = " UNION ALL ".join(parts)
+    total = con.execute(f"SELECT COUNT(*) FROM ({union})", args).fetchone()[0]
+    items = rows(f"SELECT * FROM ({union}) ORDER BY day DESC, kind LIMIT ? OFFSET ?", *args, size, (page - 1) * size)
+    return {"total": total, "page": page, "size": size, "items": items, "since": since,
+            "scope": "all" if allowed is None else "assigned", "types": ACTIVITY_TYPES}
+
+
+# ------------------------------------------------------------------ AI insights (customer level, with evidence)
+@app.get("/api/insights")
+def insights(c: Ctx = Depends(ctx), kind: str = "attention", days: int = Query(90, ge=7, le=365)):
+    """Model outputs on cases the user may open, with confidence, model version, theme and evidence link.
+    kind: attention (negative or cancel threat) | low_confidence | all"""
+    c.require("view_customers")
+    allowed = c.accounts()
+    since = (AS_OF - timedelta(days=days - 1)).isoformat()
+    cond = {"attention": " AND (n.sentiment='negative' OR n.intent='cancel_threat')",
+            "low_confidence": " AND (n.intent_conf < 0.5 OR n.sentiment_conf < 0.5)", "all": ""}.get(kind)
+    if cond is None:
+        raise HTTPException(400, "unknown kind")
+    items = rows(f"""SELECT a.account_number, a.name, k.case_number, k.opened, k.status, k.description, n.sentiment, n.sentiment_conf,
+                     n.intent, n.intent_conf, n.model_version, s.probability, s.band,
+                     (SELECT COUNT(*) FROM insight_flags f WHERE f.org_id=k.org_id AND f.ref='case:' || k.case_number) AS flags
+                     FROM cases k JOIN accounts a ON a.org_id=k.org_id AND a.crm_id=k.account_crm_id
+                     JOIN case_nlp n ON n.org_id=k.org_id AND n.case_crm_id=k.crm_id
+                     LEFT JOIN churn_scores s ON s.org_id=a.org_id AND s.account_number=a.account_number
+                     WHERE k.org_id=? AND k.opened >= ?{cond} ORDER BY k.opened DESC""", c.org_id, since)
+    items = [dict(i, themes=themes.of(i["description"])) for i in items if allowed is None or i["account_number"] in allowed]
+    return {"items": items[:200], "total": len(items), "since": since, "kind": kind,
+            "themes": themes.count([i["description"] for i in items]), "theme_rules": themes.RULES}
+
+
+# ------------------------------------------------------------------ organization admin: members
+ASSIGNABLE = ("sales_manager", "support_agent", "analyst", "executive", "org_admin")
+
+
+class MemberChange(BaseModel):
+    role: str | None = None
+    status: str | None = Field(None, pattern="^(active|inactive)$")
+
+
+@app.put("/api/members/{user_id}")
+def change_member(user_id: str, body: MemberChange, c: Ctx = Depends(ctx)):
+    """Org admin changes a member's role or deactivates them. Platform admins are managed outside the org."""
+    c.require("manage_users", f"user:{user_id}")
+    m = con.execute("SELECT * FROM memberships WHERE user_id=? AND org_id=?", (user_id, c.org_id)).fetchone()
+    if not m:
+        raise HTTPException(404, "member not found")
+    if user_id == c.user_id:
+        raise HTTPException(400, "you cannot change your own access")
+    if m["role"] == "platform_admin":
+        audit(con, c.user_id, c.org_id, "manage_users", f"user:{user_id}", "denied", {"reason": "platform admin"})
+        raise HTTPException(403, "platform admins are managed by the platform owner")
+    if body.role and body.role not in ASSIGNABLE:
+        raise HTTPException(400, f"role must be one of {', '.join(ASSIGNABLE)}")
+    new = {"role": body.role or m["role"], "status": body.status or m["status"]}
+    with con:
+        con.execute("UPDATE memberships SET role=?, status=? WHERE user_id=? AND org_id=?", (new["role"], new["status"], user_id, c.org_id))
+    audit(con, c.user_id, c.org_id, "admin_change_member", f"user:{user_id}", "allowed",
+          {"old": {"role": m["role"], "status": m["status"]}, "new": new})
+    return {"user_id": user_id, **new}
+
+
+# ------------------------------------------------------------------ security summary & alerts (admin)
+@app.get("/api/security")
+def security_summary(c: Ctx = Depends(ctx)):
+    c.require("view_audit")
+    day = security.iso(security.now() - timedelta(hours=24))
+    denied = rows("""SELECT actor, action, COUNT(*) n FROM audit_events WHERE org_id=? AND outcome='denied' AND ts >= ?
+                     GROUP BY actor, action ORDER BY n DESC""", c.org_id, day)
+    exports = rows("""SELECT actor, COUNT(*) n FROM audit_events WHERE org_id=? AND action='export_aggregate' AND ts >= ?
+                      GROUP BY actor ORDER BY n DESC""", c.org_id, day)
+    fr = freshness(c.org_id)
+    alerts = []
+    for actor in {d["actor"] for d in denied}:
+        n = sum(d["n"] for d in denied if d["actor"] == actor)
+        if n >= 3:
+            alerts.append({"level": "warning", "text": f"{actor}: {n} denied requests in 24 hours (possible probing or a wrong role)"})
+    for e in exports:
+        if e["n"] > 3:
+            alerts.append({"level": "warning", "text": f"{e['actor']}: {e['n']} exports in 24 hours (unusual export volume)"})
+    if fr["last_run"] and fr["last_run"]["status"] != "success":
+        alerts.append({"level": "warning", "text": f"Last CRM sync was {fr['last_run']['status']}"})
+    if fr["stale"]:
+        alerts.append({"level": "warning", "text": f"No successful CRM sync in the last {fr['stale_after_hours']:g} hours: data may be stale"})
+    return {"window": "last 24 hours", "denied": denied, "exports": exports, "alerts": alerts,
+            "members": rows("""SELECT m.user_id, u.name, m.role, m.status FROM memberships m JOIN users u USING (user_id)
+                               WHERE m.org_id=? ORDER BY m.role, u.name""", c.org_id),
+            "can_manage": can(c.role, "manage_users"), "assignable_roles": ASSIGNABLE,
+            "alert_rules": ["3 or more denied requests by one user in 24 hours", "more than 3 exports by one user in 24 hours",
+                            "last CRM sync not successful", f"no successful sync for {fr['stale_after_hours']:g} hours"]}
 
 
 @app.get("/api/health")

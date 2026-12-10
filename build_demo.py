@@ -57,7 +57,11 @@ def main(path=DB):
             con.execute("INSERT INTO organizations VALUES (?,?,?,?,?)", (org_id, cfg["name"], cfg["about"], "active", None))
         con.executemany("INSERT INTO users VALUES (?,?,?,?)", synthetic.USERS)
         con.executemany("INSERT INTO memberships VALUES (?,?,?,?)", synthetic.MEMBERSHIPS)
-        con.execute("INSERT INTO settings VALUES ('org-a','nlp_model',?), ('org-b','nlp_model',?)", (nlp.BASELINE_VERSION,) * 2)
+        for org_id in synthetic.ORGS:
+            con.executemany("INSERT INTO settings VALUES (?,?,?)", [
+                (org_id, "nlp_model", nlp.BASELINE_VERSION), (org_id, "stale_after_hours", "24"),
+                (org_id, "retention_days_briefs", "90"), (org_id, "retention_days_audit", "365"),
+                (org_id, "retention_days_crm_copy", "until removed from CRM + 30")])
     model = nlp.Baseline()
     (ROOT / "reports").mkdir(exist_ok=True)
     for org_id in synthetic.ORGS:
