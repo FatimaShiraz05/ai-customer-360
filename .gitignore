@@ -14,3 +14,7 @@ config/firebase.web.json
 config/snowflake.json
 config/*.p8
 config/*.pub
+
+# AWS build output
+build/
+dist/

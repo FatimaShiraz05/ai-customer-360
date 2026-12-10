@@ -21,8 +21,9 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from c360 import brief, churn, crm_sync, db, firebase_auth, security, synthetic, themes
+from c360 import brief, crm_sync, db, firebase_auth, security, synthetic, themes
 from c360.mock_dataverse import FakeDataverse
+from c360.versions import CHURN_MODEL_VERSION
 from c360.warehouse import SnowflakeWarehouse, SqliteWarehouse, WarehouseError
 from c360.security import AuthError, audit, can
 
@@ -37,8 +38,10 @@ _fb_file = ROOT / "config" / "firebase.web.json"               # optional local 
 if _fb_file.exists() and not FIREBASE["projectId"]:
     FIREBASE.update({k: v for k, v in json.loads(_fb_file.read_text()).items() if k in FIREBASE})
 FIREBASE_KEYS = firebase_auth.KeyCache()
-if ENV == "production" and AUTH_MODE != "firebase":
-    raise RuntimeError("production needs C360_AUTH=firebase")
+if ENV in ("staging", "production") and AUTH_MODE != "firebase":
+    raise RuntimeError(f"{ENV} needs C360_AUTH=firebase")
+if ENV in ("staging", "production") and len(os.environ.get("C360_TOKEN_SECRET", "")) < 32:
+    raise RuntimeError(f"{ENV} needs a configured C360_TOKEN_SECRET (Secrets Manager), not a random one per instance")
 AS_OF = synthetic.AS_OF
 
 app = FastAPI(title="AI Customer 360 (demo)", version="1.0")
@@ -787,7 +790,7 @@ def security_summary(c: Ctx = Depends(ctx)):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "env": ENV, "as_of": AS_OF.isoformat(), "churn_model": churn.MODEL_VERSION}
+    return {"ok": True, "env": ENV, "as_of": AS_OF.isoformat(), "churn_model": CHURN_MODEL_VERSION}
 
 
 # ------------------------------------------------------------------ web app

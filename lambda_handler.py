@@ -1,0 +1,36 @@
+"""AWS Lambda entry point (behind an API Gateway HTTP API). Serves the API and the built Next.js pages.
+
+Cold start: read secrets from Secrets Manager, copy the bundled demo database to /tmp (Lambda's only writable disk),
+then import the FastAPI app. Staging limitation: each Lambda instance has its own copy of the database, so changes
+(decisions, audit events) last only while that instance is warm. Production would use a managed database.
+"""
+import os
+import shutil
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+
+
+def _prepare():
+    os.environ.setdefault("HOME", "/tmp")                 # Snowflake connector writes a cache under HOME
+    seed = Path(os.environ.get("C360_SEED_DB", ROOT / "seed" / "c360.db"))
+    db = Path(os.environ.setdefault("C360_DB", "/tmp/c360.db"))
+    if not db.exists():
+        db.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(seed, db)
+    arn = os.environ.get("C360_SECRET_ARN")
+    if arn:
+        from c360 import aws_secrets
+        s = aws_secrets.load(arn)
+        os.environ["C360_TOKEN_SECRET"] = s["token_secret"]
+        if s["snowflake_key_file"]:
+            os.environ["SNOWFLAKE_PRIVATE_KEY_FILE"] = s["snowflake_key_file"]
+
+
+_prepare()
+
+from mangum import Mangum  # noqa: E402
+
+from app import app  # noqa: E402
+
+handler = Mangum(app, lifespan="off")

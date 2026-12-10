@@ -7,7 +7,8 @@ AI brief in which every point links back to the record it came from.
 > **Demo with fictional data.** Two made-up companies, 210 made-up customers, synthetic orders and messages.
 > Dynamics 365 is **simulated** by a small fake Dataverse API. The web app is **Next.js/React** and sign-in is
 > **Firebase Authentication** (ID token verified by the API). The Snowflake layer (views, read-only role, cost cap,
-> loader) is written and tested offline but not yet run against a Snowflake account; AWS is **not connected yet**; see
+> loader) and the AWS staging stack (Lambda, API Gateway, Secrets Manager, alarms, budget) are written and tested
+> offline but not yet run against a Snowflake or AWS account; see
 > [what is real and what is simulated](#what-is-real-and-what-is-simulated).
 
 ![Executive overview](docs/screenshots/2_overview.jpg)
@@ -89,7 +90,7 @@ flowchart LR
 | Firebase Auth | `C360_AUTH=firebase`: email/password or Google in the browser; the API verifies the ID token (RS256, Google's keys, audience, issuer, expiry) in `c360/firebase_auth.py`, then issues a 30-minute app session. Local demo uses `C360_AUTH=dev` (no passwords; refused in production) | Same, with the organization's Firebase project |
 | Python / FastAPI | FastAPI | same |
 | Dynamics 365 | Fake Dataverse API (`mock_dataverse.py`) | Same adapter against a real environment with an Entra app registration |
-| AWS | not used (runs on a laptop) | e.g. ECS/Lambda + Secrets Manager + RDS |
+| AWS | Laptop by default. `aws/template.yaml`: Lambda (Python 3.12) behind an API Gateway HTTP API serving the API and the pages, Secrets Manager for the session-signing key and Snowflake key, 30-day logs, error alarm, monthly budget alert | Same, plus a managed database instead of the per-instance SQLite copy |
 | Snowflake | `C360_WAREHOUSE=sqlite` (default): the same curated views in SQLite. `C360_WAREHOUSE=snowflake`: `c360/warehouse.py` reads `C360.CURATED` as read-only role `C360_APP_READER` with key-pair sign-in | Same, with the organization's Snowflake account |
 | AI | scikit-learn + local Ollama | same, or a hosted model |
 
@@ -143,7 +144,7 @@ All `/api` routes except dev sign-in need `Authorization: Bearer <token>` and `X
 * The CRM client secret stays on the server and is never logged; the adapter has no write methods and the fake API refuses writes.
 * The AI never sees contact emails or other customers. Text in customer messages is passed as data.
 
-`pytest` runs **78 tests**, all passing ([test report](reports/test_report.txt)). The ones the project guide asks for:
+`pytest` runs **86 tests**, all passing ([test report](reports/test_report.txt)). The ones the project guide asks for:
 
 | Guide test | Test(s) |
 |---|---|
@@ -160,6 +161,7 @@ All `/api` routes except dev sign-in need `Authorization: Bearer <token>` and `X
 | Monitoring | `test_security_alerts_fire`, `test_freshness_reports_last_success_and_failures` |
 | Firebase identity | `test_firebase_auth.py`: wrong key, unknown key id, wrong audience or issuer, expired, empty uid, future auth time, HS256 swap and garbage all refused; uninvited or deactivated email refused; email bound to the first Firebase uid; dev sign-in off in Firebase mode |
 | Snowflake layer | `test_snowflake.py`: the Snowflake view SQL, run on the demo data, gives the same monthly sales, sentiment and segment numbers as the app and the raw orders (all segments, both orgs); a deliberately broken view is caught; the adapter signs in with the reader role and a key (no password), binds the org id, refuses unscoped SQL, reconnects once; the loader sends no names, emails or text, refreshes one org per transaction and rolls back on failure; the setup script gives the reader no RAW access and the loader no view access, with a credit cap that suspends |
+| AWS staging | `test_aws.py`: template passes cfn-lint; the Lambda role can only write its own logs and read its own secret; staging forces Firebase sign-in and refuses to start without a shared signing key from Secrets Manager; the secrets loader keeps the key file owner-only and never echoes AWS errors; the Lambda handler, fed API Gateway events, serves the API and pages with the same CSP and no dev login |
 | Web app headers | `test_web.py`: each page's inline scripts allowed only by SHA-256 hash, no path traversal, framing blocked |
 | Also | activity feed and insights scoped to permitted customers, append-only audit, aggregate-only export, SQL-injection search, input limits, support-agent scope, recommendation routing only inside the org, incremental sync without duplicates, read-only adapter |
 
@@ -224,7 +226,7 @@ pip install -r requirements.txt
 python build_demo.py                                 # ~25 s: data, fake CRM sync, NLP, churn models
 cd frontend && npm ci && npm run build && cd ..      # Next.js static build into frontend/out
 uvicorn app:app --port 8810                          # open http://127.0.0.1:8810 (dev sign-in)
-pytest -q                                            # 78 tests
+pytest -q                                            # 86 tests
 ```
 
 ### Sign in with Firebase
@@ -268,6 +270,27 @@ Then put `{"account": "<account identifier>"}` in `config/snowflake.json` (git-i
 Integrations page shows the role, query time and credits used this month. The headline KPI tiles still come from the
 app database (they need 90-day windows); `test_kpis_reconcile_with_raw_data` checks they agree with the raw orders.
 
+### AWS staging
+
+Everything in [`aws/`](aws). Nothing here has been deployed yet; it needs an AWS account.
+
+1. `npm run build` in `frontend/`, then `python aws/build_lambda.py --invite you@example.com` makes `dist/lambda.zip`
+   (Linux wheels fetched with pip, no Docker; a fresh fictional database; `--invite` lets one real Firebase account in).
+2. Upload the zip to an S3 bucket, then create a CloudFormation stack from `aws/template.yaml` (console or CLI) with
+   that bucket, the Firebase web API key and an alert email.
+3. Confirm the two emails from AWS (alarm topic and budget), and add the output URL's host to Firebase
+   Authentication > Settings > Authorized domains.
+4. Optional Snowflake: paste the reader private key into the stack's secret (`snowflake_private_key`) and set the
+   `SnowflakeAccount` parameter.
+
+What it creates: one Lambda function (1 GB, 29 s), an HTTP API throttled to 10 requests/second (burst 20), a Secrets
+Manager secret with a generated 64-character signing key, a 30-day log group, an alarm when the function errors 3 times in
+5 minutes, and a monthly budget (default USD 5) that emails at 80% actual and 100% forecast.
+
+**Staging limitation:** Lambda's only writable disk is `/tmp`, so each running instance starts from the bundled
+database and its changes (decisions, audit events) last only while it stays warm. That is fine for a demo of
+fictional data and not for real use; production would move the app tables to a managed database (for example RDS).
+
 ## Operations
 
 * **Freshness:** last successful CRM sync, failed or partial runs in 30 days, and a stale-data banner when there has been
@@ -284,8 +307,8 @@ app database (they need 90-day windows); `test_kpis_reconcile_with_raw_data` che
   models and their evaluation, the LLM brief and its checks, the Next.js UI, Firebase ID-token verification.
 * **Simulated / fictional:** all companies, customers, orders and messages; the Dynamics 365 environment (fake API).
   The local demo can use dev sign-in (no passwords); Firebase sign-in was also tested live (11 Dec 2026).
-* **Written and tested without an account:** the Snowflake setup, loader, views and adapter (see above).
-* **Not connected yet:** AWS hosting and Secrets Manager; a Snowflake account.
+* **Written and tested without an account:** the Snowflake setup, loader, views and adapter; the AWS staging stack (see above).
+* **Not connected yet:** an AWS account (the staging stack above is written and tested offline); a Snowflake account.
 
 ## Limitations and next steps
 
@@ -295,7 +318,7 @@ app database (they need 90-day windows); `test_kpis_reconcile_with_raw_data` che
   the sentence reads the record correctly; the source links are there so a person can check.
 * The churn data is synthetic with clear warning patterns, so the scores are higher than you should expect on real data.
 * CRM deletions are not detected yet (only records marked inactive). A real adapter needs Dataverse change tracking.
-* Not deployed: there is no staging environment and no demo video yet. CI config is kept locally because the publishing
+* Not deployed: the AWS stack is written but not deployed, and there is no demo video yet. CI config is kept locally because the publishing
   token cannot add GitHub workflow files.
-* Next: AWS staging, a real Dataverse environment with an Entra app user, running the Snowflake scripts on a
+* Next: deploying the AWS stack, a managed database for the app tables, a real Dataverse environment with an Entra app user, running the Snowflake scripts on a
   trial account, scheduled sync, and monitoring of model drift and user flags.

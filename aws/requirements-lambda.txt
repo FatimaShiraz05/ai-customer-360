@@ -1,0 +1,7 @@
+# What the API needs on AWS Lambda (python3.12, x86_64). No scikit-learn: models are trained offline by build_demo.py.
+# boto3 comes with the Lambda runtime.
+fastapi>=0.115
+mangum>=0.19
+PyJWT[crypto]>=2.8
+requests>=2.32
+snowflake-connector-python>=3.12

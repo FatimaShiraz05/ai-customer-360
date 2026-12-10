@@ -1,0 +1,196 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AI Customer 360 staging. One Lambda function behind an API Gateway HTTP API serves the API and the Next.js pages.
+  Secrets in Secrets Manager, logs kept 30 days, an error alarm and a monthly budget alert. Fictional demo data only.
+
+Parameters:
+  CodeBucket:
+    Type: String
+    Description: S3 bucket holding the Lambda package (made by aws/build_lambda.py)
+  CodeKey:
+    Type: String
+    Default: c360/lambda.zip
+  FirebaseProjectId:
+    Type: String
+    Default: ai-customer-360-demo
+  FirebaseApiKey:
+    Type: String
+    Description: Firebase web API key (public by design; identifies the project, grants nothing on its own)
+  AlertEmail:
+    Type: String
+    Description: Gets the error alarm and the budget alert (each needs a one-time confirmation click)
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 5
+  SnowflakeAccount:
+    Type: String
+    Default: ""
+    Description: Leave empty to use the bundled local views instead of Snowflake
+
+Conditions:
+  UseSnowflake: !Not [!Equals [!Ref SnowflakeAccount, ""]]
+
+Resources:
+  AppSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${AWS::StackName}/app"
+      Description: Session-token signing key and optional Snowflake private key for AI Customer 360
+      GenerateSecretString:
+        SecretStringTemplate: '{"snowflake_private_key": ""}'
+        GenerateStringKey: token_secret
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: least-privilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteOwnLogs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt LogGroup.Arn
+              - Sid: ReadOnlyThisSecret
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AppSecret
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-api"
+      RetentionInDays: 30
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-api"
+      Runtime: python3.12
+      Architectures: [x86_64]
+      Handler: lambda_handler.handler
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKey
+      MemorySize: 1024
+      Timeout: 29
+      Role: !GetAtt FunctionRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref LogGroup
+      Environment:
+        Variables:
+          C360_ENV: staging
+          C360_AUTH: firebase
+          C360_SECRET_ARN: !Ref AppSecret
+          FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
+          FIREBASE_API_KEY: !Ref FirebaseApiKey
+          FIREBASE_AUTH_DOMAIN: !Sub "${FirebaseProjectId}.firebaseapp.com"
+          C360_WAREHOUSE: !If [UseSnowflake, snowflake, sqlite]
+          SNOWFLAKE_ACCOUNT: !Ref SnowflakeAccount
+
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub "${AWS::StackName}-http"
+      ProtocolType: HTTP
+
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Function.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 29000
+
+  DefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: $default
+      Target: !Sub "integrations/${Integration}"
+
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+
+  InvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Function
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: AI Customer 360 API had errors (Lambda errors or timeouts) in 5 minutes
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref Function
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-monthly"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+Outputs:
+  Url:
+    Description: Staging URL (add this host to Firebase > Authentication > Settings > Authorized domains)
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/"
+  SecretArn:
+    Description: Put the Snowflake reader private key here (field snowflake_private_key) if using Snowflake
+    Value: !Ref AppSecret

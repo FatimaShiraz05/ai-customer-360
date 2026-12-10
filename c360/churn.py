@@ -13,6 +13,7 @@ import json
 from datetime import date, timedelta
 from statistics import median
 
+from .versions import CHURN_MODEL_VERSION
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import average_precision_score, brier_score_loss, precision_score, recall_score
@@ -23,7 +24,7 @@ VALID = [date(2026, 3, 1), date(2026, 4, 1)]
 TEST = [date(2026, 7, 1), date(2026, 8, 1), date(2026, 9, 1)]
 FEATURES = ["days_since_last", "quiet_ratio", "orders_90", "spend_ratio", "neg_cases_90", "cancel_threats_90",
             "open_cases_7d", "csat_avg_180", "activities_90"]
-MODEL_VERSION = "churn-hgb-v1"
+MODEL_VERSION = CHURN_MODEL_VERSION
 
 
 def load(con, org_id):
