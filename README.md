@@ -1,5 +1,7 @@
 # AI Customer 360 & CRM Intelligence (demo)
 
+[![CI](https://github.com/FatimaShiraz05/ai-customer-360/actions/workflows/ci.yml/badge.svg)](https://github.com/FatimaShiraz05/ai-customer-360/actions/workflows/ci.yml)
+
 One screen where a sales or support employee opens a business customer and sees their purchase history,
 support messages, the sentiment and intent of those messages, a churn estimate with its reasons, and a short
 AI brief in which every point links back to the record it came from.
