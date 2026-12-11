@@ -4,6 +4,7 @@ Audit events are append-only: SQLite triggers refuse UPDATE, and refuse DELETE o
 (the retention job in c360/retention.py may only remove rows older than that).
 """
 import sqlite3
+import threading
 from pathlib import Path
 
 SCHEMA = """
@@ -85,11 +86,44 @@ CREATE VIEW kpi_segment_health AS
 """
 
 
-def connect(path):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
+def _open(path):
     con = sqlite3.connect(path, check_same_thread=False, timeout=10)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
+    return con
+
+
+class PerThreadConnection:
+    """One sqlite3 connection per thread, used like a connection (execute, commit, `with con:`).
+
+    The API serves requests from a thread pool; one shared connection used by two threads at once fails with
+    'bad parameter or other API misuse', which showed up as random 500s and spurious sign-outs.
+    """
+
+    def __init__(self, path):
+        self.path = path
+        self._local = threading.local()
+        self._local.con = connect(path)            # creates or migrates the schema once
+
+    def _con(self):
+        con = getattr(self._local, "con", None)
+        if con is None:
+            con = self._local.con = _open(self.path)
+        return con
+
+    def __getattr__(self, name):
+        return getattr(self._con(), name)
+
+    def __enter__(self):
+        return self._con().__enter__()
+
+    def __exit__(self, *exc):
+        return self._con().__exit__(*exc)
+
+
+def connect(path):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    con = _open(path)
     con.executescript(SCHEMA)
     if "firebase_uid" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:
         con.execute("ALTER TABLE users ADD COLUMN firebase_uid TEXT")      # bound on first Firebase sign-in

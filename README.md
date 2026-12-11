@@ -6,6 +6,9 @@ One screen where a sales or support employee opens a business customer and sees 
 support messages, the sentiment and intent of those messages, a churn estimate with its reasons, and a short
 AI brief in which every point links back to the record it came from.
 
+**Demo video (3 min, captions, no sound):** [ai-customer-360-demo.mp4](https://github.com/FatimaShiraz05/ai-customer-360/releases/download/v1.0-demo/ai-customer-360-demo.mp4)
+(recorded automatically by [tools/record_demo.py](tools/record_demo.py) on the fictional demo data).
+
 > **Demo with fictional data.** Two made-up companies, 210 made-up customers, synthetic orders and messages.
 > Dynamics 365 is **simulated** by a small fake Dataverse API. The web app is **Next.js/React** and sign-in is
 > **Firebase Authentication** (ID token verified by the API). The Snowflake layer (views, read-only role, cost cap,
@@ -146,7 +149,7 @@ All `/api` routes except dev sign-in need `Authorization: Bearer <token>` and `X
 * The CRM client secret stays on the server and is never logged; the adapter has no write methods and the fake API refuses writes.
 * The AI never sees contact emails or other customers. Text in customer messages is passed as data.
 
-`pytest` runs **96 tests**, all passing ([test report](reports/test_report.txt)). The ones the project guide asks for:
+`pytest` runs **98 tests**, all passing ([test report](reports/test_report.txt)). The ones the project guide asks for:
 
 | Guide test | Test(s) |
 |---|---|
@@ -230,7 +233,7 @@ pip install -r requirements.txt
 python build_demo.py                                 # ~25 s: data, fake CRM sync, NLP, churn models
 cd frontend && npm ci && npm run build && cd ..      # Next.js static build into frontend/out
 uvicorn app:app --port 8810                          # open http://127.0.0.1:8810 (dev sign-in)
-pytest -q                                            # 96 tests
+pytest -q                                            # 98 tests
 ```
 
 ### Sign in with Firebase
@@ -334,7 +337,7 @@ fictional data and not for real use; production would move the app tables to a m
 * The churn data is synthetic with clear warning patterns, so the scores are higher than you should expect on real data.
 * CRM deletions use Dataverse change tracking, tested only against the fake API; each table needs change tracking
   switched on in the real environment.
-* Not deployed: the AWS stack is written but not deployed, and there is no demo video yet. CI config is kept locally because the publishing
-  token cannot add GitHub workflow files.
-* Next: deploying the AWS stack, a managed database for the app tables, a real Dataverse environment with an Entra app user, running the Snowflake scripts on a
-  trial account, scheduled sync, and monitoring of model drift and user flags.
+* Dynamics 365 stays simulated: the Sales trial needs a card and turns into a paid subscription, so the connector is
+  tested against the fake Dataverse API only.
+* Next: a managed database for the app tables (staging copies SQLite into Lambda's /tmp), a real Dataverse
+  environment with an Entra app user, scheduled sync, and monitoring of model drift and user flags.

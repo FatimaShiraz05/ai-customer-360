@@ -184,3 +184,13 @@ def test_token_lifetime_is_short():
     c = jwt.decode(tok, "k" * 40, algorithms=["HS256"])
     assert c["exp"] - c["iat"] == security.TOKEN_MINUTES * 60 and security.TOKEN_MINUTES <= 60
     assert time.time() < c["exp"]
+
+
+def test_parallel_requests_do_not_share_a_connection(client, login):
+    """Many requests at once (as a browser loads a page) must all succeed: no 500s, no spurious 401s."""
+    from concurrent.futures import ThreadPoolExecutor
+    h = login("u-ben", "org-a")
+    paths = ["/api/customers/A0099", "/api/customers/A0099/timeline", "/api/overview", "/api/customers"] * 15
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        codes = list(pool.map(lambda p: client.get(p, headers=h).status_code, paths))
+    assert codes == [200] * len(paths)

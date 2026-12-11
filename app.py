@@ -45,7 +45,7 @@ if ENV in ("staging", "production") and len(os.environ.get("C360_TOKEN_SECRET", 
 AS_OF = synthetic.AS_OF
 
 app = FastAPI(title="AI Customer 360 (demo)", version="1.0")
-con = db.connect(DB_PATH)
+con = db.PerThreadConnection(DB_PATH)
 
 
 def make_warehouse():
