@@ -2,10 +2,10 @@
 // Page frame: header, role-aware navigation, organization switcher, sign-out, tooltip, and the access guard.
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { store } from "@/lib/api";
 import { NAV, useSession } from "@/lib/session";
-import { Loading } from "./ui";
+import { label, Loading } from "./ui";
 
 function Tooltip() {
   const ref = useRef<HTMLDivElement>(null);
@@ -23,21 +23,54 @@ function Tooltip() {
   return <div className="tip" ref={ref} role="tooltip" />;
 }
 
+const ICONS: Record<string, string> = {
+  overview: "M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z",
+  customers: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+  activity: "M22 12h-4l-3 9L9 3l-3 9H2",
+  insights: "M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2zM19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z",
+  recommendations: "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
+  integrations: "M8 7h8M8 17h8M4 7a1 1 0 1 0 0 .1M20 7a1 1 0 1 0 0 .1M4 17a1 1 0 1 0 0 .1M20 17a1 1 0 1 0 0 .1M12 7v10",
+  audit: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+};
+export const Icon = ({ k }: { k: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[k] || ICONS.overview} /></svg>;
+
+/** Plain header for the sign-in page (no navigation yet). */
 export function Header() {
-  const s = useSession();
   return (
     <header>
-      <strong className="brand">AI Customer 360</strong>
+      <span className="logo" style={{ padding: 0, color: "var(--ink)" }}><span className="mark">N</span>
+        <span><b>Nexus 360</b><small style={{ color: "var(--muted)" }}>AI Customer Intelligence</small></span></span>
       <span className="demo">Demo · fictional data · Dynamics 365 simulated</span>
+    </header>
+  );
+}
+
+function TopBar({ onMenu }: { onMenu: () => void }) {
+  const s = useSession();
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const name = s.me?.name || "";
+  return (
+    <header>
+      <button className="menubtn" aria-label="Open menu" onClick={onMenu}>☰</button>
+      {s.can("view_customers") ? (
+        <form className="topsearch" role="search" onSubmit={e => { e.preventDefault(); router.push("/customers/?q=" + encodeURIComponent(q.trim())); }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
+          <input type="search" aria-label="Search customers" placeholder="Search customers by name or account number" value={q} onChange={e => setQ(e.target.value)} />
+        </form>
+      ) : <span className="grow" />}
       <span className="grow" />
+      <span className="demo">Demo · fictional data</span>
       {s.me && s.me.orgs.length > 1 && (
-        <label className="orgpick">Organization{" "}
+        <label className="orgpick small">Organization{" "}
           <select value={s.org || ""} onChange={e => s.switchOrg(e.target.value)}>
             {s.me.orgs.map(o => <option key={o.org_id} value={o.org_id}>{o.name}</option>)}
           </select>
         </label>
       )}
-      {s.me && <span className="muted">{s.me.name} · {s.role() || "no access"}</span>}
+      {s.me && <span className="who"><span className="avatar" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
+        <span><span className="n">{name.replace(/ \(.*\)$/, "")}</span><br /><span className="r">{label(s.role() || "no access")}</span></span></span>}
       {s.me && <button className="ghost" onClick={() => s.signOut()}>Sign out</button>}
     </header>
   );
@@ -51,30 +84,37 @@ export default function Shell({ page, children }: { page: string; children: (q: 
   const cur = path.split("/")[1] || "";
   const entry = NAV.find(n => n[0] === page);
   const allowed = !entry || s.can(entry[2]);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     if (!s.ready) return;
     if (!store.token || !s.me) { router.replace("/"); return; }
     if (!allowed) router.replace("/" + s.firstPage() + "/");
   }, [s.ready, s.me, allowed, router, s]);
+  useEffect(() => setOpen(false), [path]);
 
   return (
-    <>
+    <div className="frame">
       <a className="skip" href="#main">Skip to content</a>
-      <Header />
-      <nav aria-label="Main">
+      <nav className={"side" + (open ? " open" : "")} aria-label="Main" onClick={e => { if (e.target === e.currentTarget) setOpen(false); }}>
+        <div className="logo"><span className="mark">N</span><span><b>Nexus 360</b><small>AI Customer Intelligence</small></span></div>
         {s.me && NAV.filter(n => s.can(n[2])).map(n => (
-          <Link key={n[0]} href={`/${n[0]}/`} className={cur === n[0] || (cur === "customer" && n[0] === "customers") ? "on" : ""}>{n[1]}</Link>
+          <Link key={n[0]} href={`/${n[0]}/`} aria-current={cur === n[0] ? "page" : undefined}
+            className={cur === n[0] || (cur === "customer" && n[0] === "customers") ? "on" : ""}><Icon k={n[0]} />{n[1]}</Link>
         ))}
+        <div className="foot">Fictional demo data. Dynamics 365 is simulated.</div>
       </nav>
-      <main id="main" tabIndex={-1}>
-        {!s.ready || !s.me ? <Loading n={3} />
-          : !s.org ? <div className="banner bad">You have no active membership in any organization.</div>
-          : !allowed ? <Loading n={1} />
-          : <Suspense fallback={<Loading n={3} />}><WithQuery>{children}</WithQuery></Suspense>}
-      </main>
+      <div className="work">
+        <TopBar onMenu={() => setOpen(true)} />
+        <main id="main" tabIndex={-1}>
+          {!s.ready || !s.me ? <Loading n={3} />
+            : !s.org ? <div className="banner bad">You have no active membership in any organization.</div>
+            : !allowed ? <Loading n={1} />
+            : <Suspense fallback={<Loading n={3} />}><WithQuery>{children}</WithQuery></Suspense>}
+        </main>
+      </div>
       <Tooltip />
-    </>
+    </div>
   );
 }
 

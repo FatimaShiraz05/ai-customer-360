@@ -286,15 +286,48 @@ def kpi_catalog(org_id, segment=""):
     ]
 
 
+RANGES = (3, 6, 12, 24)                                                     # months offered by the date filter
+
+
+def month_start(months):
+    """First month of a window of `months` calendar months ending with the AS_OF month."""
+    y, m = AS_OF.year, AS_OF.month - (months - 1)
+    while m <= 0:
+        y, m = y - 1, m + 12
+    return f"{y:04d}-{m:02d}"
+
+
+def customer_growth(org_id, start, segment=""):
+    """Per month: customers whose first-ever order is in that month (new) and the other buyers (returning)."""
+    so, so_a = seg_filter(org_id, segment, "o.account_number")
+    rows_ = con.execute(f"""
+        WITH firsts AS (SELECT account_number, substr(MIN(order_date), 1, 7) AS first_month
+                        FROM orders WHERE org_id=? GROUP BY account_number),
+             buyers AS (SELECT DISTINCT substr(o.order_date, 1, 7) AS month, o.account_number
+                        FROM orders o WHERE o.org_id=? AND substr(o.order_date, 1, 7) >= ?{so})
+        SELECT b.month, SUM(b.month = f.first_month) AS new, SUM(b.month > f.first_month) AS repeat_buyers
+        FROM buyers b JOIN firsts f USING (account_number) GROUP BY b.month ORDER BY b.month""",
+                        (org_id, org_id, start, *so_a)).fetchall()
+    return [{"month": r[0], "new": r[1], "returning": r[2], "partial": r[0] == AS_OF.strftime("%Y-%m")} for r in rows_]
+
+
+def churn_distribution(org_id, segment=""):
+    so, so_a = seg_filter(org_id, segment)
+    got = dict(con.execute(f"SELECT band, COUNT(*) FROM churn_scores WHERE org_id=?{so} GROUP BY band", (org_id, *so_a)).fetchall())
+    return [{"band": b, "customers": got.get(b, 0)} for b in ("low", "medium", "high", "inactive")]
+
+
 @app.get("/api/overview")
-def overview(c: Ctx = Depends(ctx), segment: str = ""):
+def overview(c: Ctx = Depends(ctx), segment: str = "", months: int = 12):
     c.require("view_overview")
     segs = [r[0] for r in con.execute("SELECT DISTINCT segment FROM accounts WHERE org_id=? ORDER BY 1", (c.org_id,))]
     if segment and segment not in segs:
         raise HTTPException(400, "unknown segment")
-    start = (AS_OF - timedelta(days=365)).strftime("%Y-%m")
-    months = WAREHOUSE.monthly_sales(c.org_id, start, segment)              # curated view (SQLite or Snowflake)
-    for m in months:
+    if months not in RANGES:
+        raise HTTPException(400, f"months must be one of {RANGES}")
+    start = month_start(months)
+    sales = WAREHOUSE.monthly_sales(c.org_id, start, segment)               # curated view (SQLite or Snowflake)
+    for m in sales:
         m["partial"] = m["month"] == AS_OF.strftime("%Y-%m")
     sc = " AND c.account_crm_id IN (SELECT crm_id FROM accounts WHERE org_id=? AND segment=?)" if segment else ""
     sc_a = [c.org_id, segment] if segment else []
@@ -305,7 +338,9 @@ def overview(c: Ctx = Depends(ctx), segment: str = ""):
     return {
         "org": dict(con.execute("SELECT org_id, name, about FROM organizations WHERE org_id=?", (c.org_id,)).fetchone()),
         "as_of": AS_OF.isoformat(), "segment": segment, "segment_options": segs,
-        "kpis": kpi_catalog(c.org_id, segment), "monthly_sales": months, "case_sentiment": sentiment,
+        "months": months, "range_options": list(RANGES), "range_start": start,
+        "kpis": kpi_catalog(c.org_id, segment), "monthly_sales": sales, "case_sentiment": sentiment,
+        "customer_growth": customer_growth(c.org_id, start, segment), "churn_distribution": churn_distribution(c.org_id, segment),
         "negative_themes_90d": themes.count([r[0] for r in theme_rows]),
         "segments": WAREHOUSE.segment_health(c.org_id), "warehouse": WAREHOUSE.info(),
         "sync": freshness(c.org_id)["last_run"], "freshness": freshness(c.org_id),

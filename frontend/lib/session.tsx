@@ -7,8 +7,8 @@ export type Org = { org_id: string; name: string; role: string; permissions: str
 export type Me = { user_id: string; name: string; email: string; orgs: Org[] };
 
 export const NAV: [string, string, string | string[]][] = [
-  ["overview", "Executive overview", "view_overview"],
-  ["customers", "Customers", "view_customers"],
+  ["overview", "Overview", "view_overview"],
+  ["customers", "Customer 360", "view_customers"],
   ["activity", "Customer activity", "view_customers"],
   ["insights", "AI insights", ["view_customers", "view_ai_quality"]],
   ["recommendations", "Recommendations", "decide_recommendation"],

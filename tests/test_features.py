@@ -98,3 +98,33 @@ def test_freshness_reports_last_success_and_failures(client, login):
     assert f["last_success"] and f["stale"] is False                                     # an earlier sync succeeded
     o = client.get("/api/overview", headers=login("u-ben", "org-a")).json()["freshness"]
     assert o["last_run"]["status"] == "failed"
+
+
+def test_overview_charts_reconcile_with_raw_data(client, login, demo_db):
+    """Date range, new vs returning customers and churn bands, recomputed in plain Python from the raw tables."""
+    con = sqlite3.connect(demo_db)
+    h = login("u-ben", "org-a")
+    orders = con.execute("SELECT account_number, order_date FROM orders WHERE org_id='org-a'").fetchall()
+    first = {}
+    for n, d in orders:
+        first[n] = min(first.get(n, d), d)
+    for months, start in ((3, "2026-10"), (6, "2026-07"), (12, "2026-01"), (24, "2025-01")):
+        d = client.get(f"/api/overview?months={months}", headers=h).json()
+        assert d["range_start"] == start and d["months"] == months
+        assert d["monthly_sales"][0]["month"] >= start and len(d["monthly_sales"]) <= months
+        growth = {g["month"]: g for g in d["customer_growth"]}
+        for m in {o[1][:7] for o in orders if o[1][:7] >= start}:
+            buyers = {n for n, dt in orders if dt[:7] == m}
+            new = sum(1 for n in buyers if first[n][:7] == m)
+            assert (growth[m]["new"], growth[m]["returning"]) == (new, len(buyers) - new), m
+    bands = dict(con.execute("SELECT band, COUNT(*) FROM churn_scores WHERE org_id='org-a' GROUP BY band").fetchall())
+    dist = {x["band"]: x["customers"] for x in d["churn_distribution"]}
+    assert dist == {b: bands.get(b, 0) for b in ("low", "medium", "high", "inactive")}
+    cafe = client.get("/api/overview?months=6&segment=Cafe", headers=h).json()
+    cafe_accts = {r[0] for r in con.execute("SELECT account_number FROM accounts WHERE org_id='org-a' AND segment='Cafe'")}
+    assert sum(g["new"] + g["returning"] for g in cafe["customer_growth"]) == len(
+        {(n, dt[:7]) for n, dt in orders if n in cafe_accts and dt[:7] >= "2026-07"})
+    assert sum(x["customers"] for x in cafe["churn_distribution"]) == con.execute(
+        "SELECT COUNT(*) FROM churn_scores WHERE org_id='org-a' AND account_number IN (SELECT account_number FROM accounts "
+        "WHERE org_id='org-a' AND segment='Cafe')").fetchone()[0]
+    assert client.get("/api/overview?months=5", headers=h).status_code == 400
