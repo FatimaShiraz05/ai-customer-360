@@ -13,7 +13,8 @@ SEGS = ["Cafe", "Office", "Restaurant", "Retail"]
 
 
 @pytest.fixture(autouse=True)
-def no_ai(monkeypatch):
+def no_ai(monkeypatch, client):
+    # depends on `client` so the app is imported only after conftest points it at the throwaway test database
     import app
     monkeypatch.setattr(app, "ASK_AI", False)              # tests never need the local model
 
