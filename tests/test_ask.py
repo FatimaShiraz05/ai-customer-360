@@ -14,7 +14,8 @@ SEGS = ["Cafe", "Office", "Restaurant", "Retail"]
 
 @pytest.fixture(autouse=True)
 def no_ai(monkeypatch):
-    monkeypatch.setenv("C360_ASK_AI", "0")                 # tests never need the local model
+    import app
+    monkeypatch.setattr(app, "ASK_AI", False)              # tests never need the local model
 
 
 def test_filters_come_from_the_text():

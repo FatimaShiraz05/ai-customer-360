@@ -56,6 +56,8 @@ def test_report_downloads_are_permissioned_and_audited(client, login, demo_db):
     assert client.get("/api/export/report/nope.csv", headers=h).status_code == 404
     n = con.execute("SELECT COUNT(*) FROM audit_events WHERE action='export_report' AND actor='u-ben'").fetchone()[0]
     assert n >= 2
+    sec = client.get("/api/security", headers=login("u-aisha", "org-a")).json()      # admins see report downloads too
+    assert any(e["actor"] == "u-ben" and e["n"] >= 2 for e in sec["exports"])
     listed = {x["id"]: x["allowed"] for x in client.get("/api/reports", headers=devi).json()["reports"]}
     assert listed == {"segments": True, "sales": True, "sentiment": True, "churn_customers": False}
 

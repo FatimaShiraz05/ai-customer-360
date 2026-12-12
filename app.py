@@ -939,6 +939,11 @@ def insights(c: Ctx = Depends(ctx), kind: str = "attention", days: int = Query(9
             "themes": themes.count([i["description"] for i in items]), "theme_rules": themes.RULES}
 
 
+# The local model runs through Ollama on the same machine. AWS Lambda has none, so there the keyword rules read questions
+# (the answer says so). C360_ASK_AI=0/1 overrides.
+ASK_AI = os.environ.get("C360_ASK_AI", "0" if os.environ.get("AWS_LAMBDA_FUNCTION_NAME") else "1") == "1"
+
+
 class Question(BaseModel):
     question: str = Field(min_length=3, max_length=300)
     intent: str | None = None                       # set when the user corrects how the question was read
@@ -951,7 +956,7 @@ def ask_question(body: Question, c: Ctx = Depends(ctx)):
     segs = [r[0] for r in con.execute("SELECT DISTINCT segment FROM accounts WHERE org_id=? ORDER BY 1", (c.org_id,))]
     if body.intent is not None and body.intent not in ask.INTENTS:
         raise HTTPException(400, "unknown question type")
-    out = ask.run(con, c.org_id, c.accounts(), AS_OF, body.question, segs, use_ai=os.environ.get("C360_ASK_AI", "1") == "1",
+    out = ask.run(con, c.org_id, c.accounts(), AS_OF, body.question, segs, use_ai=ASK_AI,
                   intent=body.intent)
     audit(con, c.user_id, c.org_id, "ask_question", "ask", "allowed",
           {"intent": out["intent"], "read_by": out["read_by"], "filters": out["filters"]})
@@ -1040,7 +1045,7 @@ def security_summary(c: Ctx = Depends(ctx)):
     day = security.iso(security.now() - timedelta(hours=24))
     denied = rows("""SELECT actor, action, COUNT(*) n FROM audit_events WHERE org_id=? AND outcome='denied' AND ts >= ?
                      GROUP BY actor, action ORDER BY n DESC""", c.org_id, day)
-    exports = rows("""SELECT actor, COUNT(*) n FROM audit_events WHERE org_id=? AND action='export_aggregate' AND ts >= ?
+    exports = rows("""SELECT actor, COUNT(*) n FROM audit_events WHERE org_id=? AND action IN ('export_aggregate', 'export_report') AND ts >= ?
                       GROUP BY actor ORDER BY n DESC""", c.org_id, day)
     fr = freshness(c.org_id)
     alerts = []
