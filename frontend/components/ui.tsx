@@ -264,3 +264,9 @@ export function HBars({ rows, parts, onPick }: {
     })}</tbody></table>
   );
 }
+
+/** Initials in a circle (decorative: the name is always written next to it). */
+export const Avatar = ({ name, size = 34 }: { name: string; size?: number }) => {
+  const ini = (name || "?").replace(/[^A-Za-z0-9 ]/g, "").split(" ").filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+  return <span className="avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.38, flex: "none" }}>{ini}</span>;
+};

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import Shell from "@/components/Shell";
-import { BarChart, Chip, Empty, ErrorBox, fillMonths, label, Loading, mon, pct, rm, useLoad } from "@/components/ui";
+import { Avatar, BarChart, Chip, Empty, ErrorBox, fillMonths, label, Loading, mon, pct, rm, useLoad } from "@/components/ui";
 import { api, post } from "@/lib/api";
 
 export default function Page() {
@@ -57,11 +57,36 @@ function Profile({ num }: { num: string }) {
 
   return (
     <>
-      <p><Link href="/customers/">← Customers</Link></p>
-      <div className="row"><h1>{a.name}</h1>{h && <Chip cls={h.band}>{h.band === "inactive" ? "inactive customer" : h.band + " churn risk"}</Chip>}</div>
-      <p className="muted small">{a.account_number} · {a.segment} · {a.region} · owner {a.owner_name} · CRM status {a.crm_status} ·{" "}
-        <a href={a.crm_link} rel="noopener" data-tip="Link to the record in Dynamics 365 (simulated environment, so it will not open)">open in CRM</a> · synced {a.synced_at}</p>
+      <p className="small"><Link href="/customers/">← Customer 360</Link></p>
+      <div className="card">
+        <div className="hero">
+          <Avatar name={a.name} size={56} />
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div className="row"><h1>{a.name}</h1>{h && <Chip cls={h.band}>{h.band === "inactive" ? "inactive customer" : h.band + " churn risk"}</Chip>}
+              {a.crm_status === "inactive" && <Chip cls="neutral">CRM: inactive</Chip>}</div>
+            <p className="muted small" style={{ margin: "4px 0 0" }}>{a.account_number} · <span className="pill">{a.segment}</span> · {a.region} · owner {a.owner_name}</p>
+          </div>
+          <div className="small muted" style={{ textAlign: "right" }}>
+            <a href={a.crm_link} rel="noopener" data-tip="Link to the record in Dynamics 365 (simulated environment, so it will not open)">Open in CRM ↗</a>
+            <div>synced {a.synced_at}</div></div>
+        </div>
+        <div className="tiles">
+          <div className="tile"><div className="l">Lifetime sales</div><div className="v">{rm(d.orders.total_rm)}</div></div>
+          <div className="tile"><div className="l">Orders</div><div className="v">{d.orders.count}</div></div>
+          <div className="tile"><div className="l">Last order</div><div className="v" style={{ fontSize: 16 }}>{d.orders.last || "–"}</div></div>
+          <div className="tile"><div className="l">Open support cases</div><div className="v">{d.cases.filter((c: any) => c.status === "open").length}
+            <span className="small muted"> of {d.cases.length}</span></div></div>
+          <div className="tile"><div className="l">Churn estimate</div><div className="v">{h?.probability != null ? pct(h.probability) : "–"}</div></div>
+        </div>
+        <p className="small muted" style={{ marginBottom: 0 }}>Figures counted by code from the synced records (data as of {d.as_of}).</p>
+      </div>
+      {(() => {
+        const r = d.recommendations.find((x: any) => x.status === "open");
+        return r ? <div className="nextstep" style={{ marginTop: 14 }}><div className="k">Suggested next step</div>
+          <p style={{ margin: "4px 0" }}><b>{r.text}</b></p><div className="small muted">{r.rationale} · details below</div></div> : null;
+      })()}
       <ErrorBox error={actErr} />
+      <div style={{ height: 14 }} />
       <div className="grid two">
         <div className="card">
           <div className="row"><h2 style={{ margin: 0 }}>Customer brief</h2><span className="grow" />
