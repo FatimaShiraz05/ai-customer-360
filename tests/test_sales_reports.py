@@ -11,8 +11,9 @@ def test_sales_numbers_match_raw_orders(client, login, demo_db):
     con = sqlite3.connect(demo_db)
     h = login("u-ben", "org-a")
     d = client.get("/api/sales?months=6", headers=h).json()
-    rows = con.execute("""SELECT o.order_date, o.amount_sen, o.account_number, a.segment, a.region FROM orders o
-        JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number WHERE o.org_id='org-a'""").fetchall()
+    rows = con.execute("""SELECT o.order_date, o.amount_sen, o.account_number, COALESCE(a.segment, '(none)'), COALESCE(a.region, '(unknown)')
+        FROM orders o LEFT JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number WHERE o.org_id='org-a'""").fetchall()
+    assert len(rows) == con.execute("SELECT COUNT(*) FROM orders WHERE org_id='org-a'").fetchone()[0]   # no order dropped
     cur = [r for r in rows if "2026-07-01" <= r[0] <= AS_OF.isoformat()]
     prev = [r for r in rows if "2026-01-01" <= r[0] <= "2026-06-10"]          # same 162 days, one period earlier
     assert d["range_start"] == "2026-07" and d["totals"]["previous"]["from"] == "2026-01-01" and d["totals"]["previous"]["to"] == "2026-06-10"

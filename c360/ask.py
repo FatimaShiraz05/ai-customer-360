@@ -128,6 +128,7 @@ def answer(con, org_id, allowed, as_of, intent, f):
     limit = f["limit"] or (5 if intent == "top_customers" else 10)
     since = (as_of - timedelta(days=days - 1)).isoformat()
     sc, sa = _scope(allowed)
+    so, soa = _scope(allowed, "o.account_number")          # orders: keep orders of customers since deleted in the CRM
     segq, sega = (" AND a.segment=?", [seg]) if seg else ("", [])
     who = f"{seg} customers" if seg else "customers"
     window = f"{since} to {as_of.isoformat()}"
@@ -135,8 +136,8 @@ def answer(con, org_id, allowed, as_of, intent, f):
 
     if intent == "sales_total":
         (sen, n_ord, n_cust), = q(f"""SELECT COALESCE(SUM(o.amount_sen),0), COUNT(*), COUNT(DISTINCT o.account_number)
-            FROM orders o JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
-            WHERE o.org_id=? AND o.order_date BETWEEN ? AND ?{segq}{sc}""", org_id, since, as_of.isoformat(), *sega, *sa)
+            FROM orders o LEFT JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
+            WHERE o.org_id=? AND o.order_date BETWEEN ? AND ?{segq}{so}""", org_id, since, as_of.isoformat(), *sega, *soa)
         return {"text": f"Sales from {who} in the last {days} days: {_rm(sen)} from {n_ord} orders by {n_cust} customers.",
                 "head": ["Sales", "Orders", "Buying customers"], "rows": [[_rm(sen), n_ord, n_cust]], "window": window,
                 "definition": "Sum of order amounts with an order date in the window."}
@@ -151,10 +152,10 @@ def answer(con, org_id, allowed, as_of, intent, f):
                 "rows": [[{"name": x[1], "n": x[0]}, x[2], _rm(x[3]), x[4]] for x in r], "window": window,
                 "definition": "Customers ranked by the sum of their order amounts in the window."}
     if intent == "sales_by_segment":
-        r = q(f"""SELECT a.segment, SUM(o.amount_sen), COUNT(DISTINCT o.account_number)
-            FROM orders o JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
-            WHERE o.org_id=? AND o.order_date BETWEEN ? AND ?{sc} GROUP BY a.segment ORDER BY 2 DESC""",
-              org_id, since, as_of.isoformat(), *sa)
+        r = q(f"""SELECT COALESCE(a.segment, '(none)'), SUM(o.amount_sen), COUNT(DISTINCT o.account_number)
+            FROM orders o LEFT JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
+            WHERE o.org_id=? AND o.order_date BETWEEN ? AND ?{so} GROUP BY 1 ORDER BY 2 DESC""",
+              org_id, since, as_of.isoformat(), *soa)
         total = sum(x[1] for x in r) or 1
         text = (f"In the last {days} days {r[0][0]} brought in the most: {_rm(r[0][1])} ({r[0][1] / total:.0%} of sales)."
                 if r else f"No sales in the last {days} days.")

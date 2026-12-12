@@ -18,7 +18,7 @@ function Sales({ q }: { q: URLSearchParams }) {
   const months = +(q.get("months") || 12), segment = q.get("segment") || "";
   const { data: d, error } = useLoad<any>(() => api("/api/sales?" + qs({ months, segment })), [months, segment]);
   const go = (o: Record<string, string | number>) => router.push("/sales/?" + qs({ months, segment, ...o }));
-  const color = (s: string) => CAT[Math.max(0, d.segment_options.indexOf(s)) % CAT.length];
+  const color = (s: string) => d.segment_options.includes(s) ? CAT[d.segment_options.indexOf(s) % CAT.length] : "var(--cnone)";
 
   return (
     <>

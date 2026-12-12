@@ -366,8 +366,10 @@ def export_segments(c: Ctx = Depends(ctx)):
 # ------------------------------------------------------------------ sales analytics, reports, notifications
 def _sales_rows(org_id, start_day, end_day, segment=""):
     so, so_a = seg_filter(org_id, segment, "o.account_number")
-    return con.execute(f"""SELECT o.order_date, o.amount_sen, o.account_number, a.segment, a.region, a.name
-        FROM orders o JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
+    # LEFT JOIN like the kpi_monthly_sales view: orders of a customer later deleted in the CRM still count, as "(none)"
+    return con.execute(f"""SELECT o.order_date, o.amount_sen, o.account_number, COALESCE(a.segment, '(none)'),
+               COALESCE(a.region, '(unknown)'), a.name
+        FROM orders o LEFT JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
         WHERE o.org_id=? AND o.order_date BETWEEN ? AND ?{so}""", (org_id, start_day, end_day, *so_a)).fetchall()
 
 
@@ -413,12 +415,12 @@ def sales_analytics(c: Ctx = Depends(ctx), months: int = 12, segment: str = ""):
         cust.setdefault(n, {"account_number": n, "name": nm, "segment": seg, "sales_rm": 0, "orders": 0})
         cust[n]["sales_rm"] += sen
         cust[n]["orders"] += 1
-    top = sorted(cust.values(), key=lambda x: -x["sales_rm"])[:10]
+    top = sorted((x for x in cust.values() if x["name"]), key=lambda x: -x["sales_rm"])[:10]   # removed customers have no name
     for t in top:
         t["sales_rm"] = round(t["sales_rm"] / 100)
     cur_total, prev_total = tot(cur), tot(prev)
     return {"months": months, "range_options": list(RANGES), "range_start": start, "segment": segment, "segment_options": segs,
-            "as_of": AS_OF.isoformat(), "series": [x for x in segs if x in seg_tot] if not segment else [segment],
+            "as_of": AS_OF.isoformat(), "series": ([x for x in segs if x in seg_tot] + (["(none)"] if "(none)" in seg_tot else [])) if not segment else [segment],
             "totals": {"sales_rm": cur_total, "orders": len(cur), "customers": len(cust),
                        "avg_order_rm": round(cur_total / len(cur)) if cur else 0,
                        "previous": {"sales_rm": prev_total, "orders": len(prev), "from": prev_start + "-01", "to": prev_end},
@@ -427,7 +429,8 @@ def sales_analytics(c: Ctx = Depends(ctx), months: int = 12, segment: str = ""):
             "by_segment": sorted(({"name": k, "sales_rm": round(v / 100)} for k, v in seg_tot.items()), key=lambda x: -x["sales_rm"]),
             "by_region": sorted(({"name": k, "sales_rm": round(v / 100)} for k, v in region.items()), key=lambda x: -x["sales_rm"]),
             "top_customers": top if can(c.role, "view_customers") and c.accounts() is None else None,
-            "definitions": {"sales": "Sum of order amounts by order date (orders table, synced from the ERP/CRM).",
+            "definitions": {"sales": "Sum of order amounts by order date (orders table, synced from the ERP/CRM). Orders of customers "
+                                     "since deleted in the CRM still count, under (none).",
                             "previous": "Compared with the same number of days just before the window (so a half-finished month is matched by the same days a period earlier).",
                             "partial": "The current month is not finished, so it is shown lighter."}}
 
@@ -468,8 +471,8 @@ def export_report(name: str, c: Ctx = Depends(ctx)):
         return _csv(name, ["segment", "accounts", "high_risk", "medium_risk", "inactive", "avg_churn_estimate"],
                     [[x["segment"], x["accounts"], x["high_risk"], x["medium_risk"], x["inactive"], x["avg_churn_estimate"]] for x in d], c)
     if name == "sales":
-        r = con.execute("""SELECT substr(o.order_date,1,7), a.segment, COUNT(*), ROUND(SUM(o.amount_sen)/100.0)
-            FROM orders o JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
+        r = con.execute("""SELECT substr(o.order_date,1,7), COALESCE(a.segment, '(none)'), COUNT(*), ROUND(SUM(o.amount_sen)/100.0)
+            FROM orders o LEFT JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
             WHERE o.org_id=? AND substr(o.order_date,1,7) >= ? GROUP BY 1, 2 ORDER BY 1, 2""", (c.org_id, month_start(24))).fetchall()
         return _csv(name, ["month", "segment", "orders", "sales_rm"], [[m, s, n, int(v)] for m, s, n, v in r], c)
     if name == "sentiment":
