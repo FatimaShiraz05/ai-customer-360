@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from c360 import brief, crm_sync, db, firebase_auth, security, synthetic, themes
+from c360 import ask, brief, crm_sync, db, firebase_auth, security, synthetic, themes
 from c360.mock_dataverse import FakeDataverse
 from c360.versions import CHURN_MODEL_VERSION
 from c360.warehouse import SnowflakeWarehouse, SqliteWarehouse, WarehouseError
@@ -766,6 +766,69 @@ def insights(c: Ctx = Depends(ctx), kind: str = "attention", days: int = Query(9
     items = [dict(i, themes=themes.of(i["description"])) for i in items if allowed is None or i["account_number"] in allowed]
     return {"items": items[:200], "total": len(items), "since": since, "kind": kind,
             "themes": themes.count([i["description"] for i in items]), "theme_rules": themes.RULES}
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=3, max_length=300)
+    intent: str | None = None                       # set when the user corrects how the question was read
+
+
+@app.post("/api/ask")
+def ask_question(body: Question, c: Ctx = Depends(ctx)):
+    """Plain-English question. The AI only picks which question it is; code reads filters and computes the answer."""
+    c.require("view_customers")
+    segs = [r[0] for r in con.execute("SELECT DISTINCT segment FROM accounts WHERE org_id=? ORDER BY 1", (c.org_id,))]
+    if body.intent is not None and body.intent not in ask.INTENTS:
+        raise HTTPException(400, "unknown question type")
+    out = ask.run(con, c.org_id, c.accounts(), AS_OF, body.question, segs, use_ai=os.environ.get("C360_ASK_AI", "1") == "1",
+                  intent=body.intent)
+    audit(con, c.user_id, c.org_id, "ask_question", "ask", "allowed",
+          {"intent": out["intent"], "read_by": out["read_by"], "filters": out["filters"]})
+    return {**out, "as_of": AS_OF.isoformat(), "scope": "all" if c.accounts() is None else "assigned"}
+
+
+@app.get("/api/feedback")
+def feedback(c: Ctx = Depends(ctx), months: int = 12, segment: str = ""):
+    """Support-message sentiment over time, by segment and by theme (customers the user may open)."""
+    c.require("view_customers")
+    if months not in RANGES:
+        raise HTTPException(400, f"months must be one of {RANGES}")
+    segs = [r[0] for r in con.execute("SELECT DISTINCT segment FROM accounts WHERE org_id=? ORDER BY 1", (c.org_id,))]
+    if segment and segment not in segs:
+        raise HTTPException(400, "unknown segment")
+    allowed = c.accounts()
+    start = month_start(months) + "-01"
+    items = rows("""SELECT a.account_number, a.name, a.segment, k.case_number, k.opened, k.status, k.description,
+                    n.sentiment, n.sentiment_conf, n.intent, n.intent_conf
+                    FROM cases k JOIN accounts a ON a.org_id=k.org_id AND a.crm_id=k.account_crm_id
+                    JOIN case_nlp n ON n.org_id=k.org_id AND n.case_crm_id=k.crm_id
+                    WHERE k.org_id=? AND k.opened >= ? AND k.opened <= ? ORDER BY k.opened DESC""",
+                 c.org_id, start, AS_OF.isoformat())
+    items = [i for i in items if allowed is None or i["account_number"] in allowed]
+    by_seg = {}
+    for i in items:
+        d = by_seg.setdefault(i["segment"], {"segment": i["segment"], "negative": 0, "neutral": 0, "positive": 0})
+        d[i["sentiment"]] += 1
+    if segment:
+        items = [i for i in items if i["segment"] == segment]
+    monthly = {}
+    for i in items:
+        d = monthly.setdefault(i["opened"][:7], {"month": i["opened"][:7], "negative": 0, "neutral": 0, "positive": 0})
+        d[i["sentiment"]] += 1
+    for m in monthly.values():
+        m["partial"] = m["month"] == AS_OF.strftime("%Y-%m")
+    intents = {}
+    for i in items:
+        intents[i["intent"]] = intents.get(i["intent"], 0) + 1
+    neg = [i for i in items if i["sentiment"] == "negative"]
+    return {"months": months, "range_options": list(RANGES), "range_start": start[:7], "segment": segment, "segment_options": segs,
+            "as_of": AS_OF.isoformat(), "total": len(items),
+            "sentiment": {s: sum(1 for i in items if i["sentiment"] == s) for s in ("negative", "neutral", "positive")},
+            "monthly": [monthly[k] for k in sorted(monthly)], "by_segment": sorted(by_seg.values(), key=lambda d: d["segment"]),
+            "themes": themes.count([i["description"] for i in neg]), "intents": dict(sorted(intents.items(), key=lambda kv: -kv[1])),
+            "low_confidence": sum(1 for i in items if i["sentiment_conf"] < 0.5 or i["intent_conf"] < 0.5),
+            "recent_negative": [dict(i, themes=themes.of(i["description"])) for i in neg[:12]],
+            "scope": "all" if allowed is None else "assigned"}
 
 
 # ------------------------------------------------------------------ organization admin: members

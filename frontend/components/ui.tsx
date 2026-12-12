@@ -270,3 +270,13 @@ export const Avatar = ({ name, size = 34 }: { name: string; size?: number }) => 
   const ini = (name || "?").replace(/[^A-Za-z0-9 ]/g, "").split(" ").filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
   return <span className="avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.38, flex: "none" }}>{ini}</span>;
 };
+
+/** "Show the numbers" table under a chart (the accessible view of the same data). */
+export function NumbersTable({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
+  return (
+    <details className="small"><summary className="muted" style={{ cursor: "pointer" }}>Show the numbers</summary>
+      <div className="scroll"><table><thead><tr>{head.map((h, i) => <th key={h} className={i ? "num" : ""}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map(r => <tr key={String(r[0])}>{r.map((c, i) => <td key={i} className={i ? "num" : ""}>{c}</td>)}</tr>)}</tbody></table></div>
+    </details>
+  );
+}

@@ -75,7 +75,7 @@ pre{white-space:pre-wrap;font-size:12px;margin:0}
 button.google{background:var(--card);color:var(--ink);border:1px solid var(--line);width:100%}
 
 /* ---- app frame: dark sidebar + light workspace ---- */
-.frame{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+.frame{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
 .side{background:var(--side);color:var(--sideink);padding:18px 12px;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
 .logo{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;color:var(--sidehi)}
 .logo .mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#3b82f6 55%,#06b6d4);display:grid;place-items:center;font-weight:800;color:#fff}
@@ -94,7 +94,7 @@ button.google{background:var(--card);color:var(--ink);border:1px solid var(--lin
 .who .n{font-size:13.5px;font-weight:600;line-height:1.2} .who .r{font-size:12px;color:var(--muted)}
 .menubtn{display:none;background:transparent;color:var(--ink);border:1px solid var(--line);padding:6px 9px}
 @media (max-width:900px){
-  .frame{grid-template-columns:1fr}
+  .frame{grid-template-columns:minmax(0,1fr)}
   .side{position:fixed;inset:0 auto 0 0;width:250px;z-index:20;transform:translateX(-100%);transition:transform .2s}
   .side.open{transform:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.4)}
   .menubtn{display:inline-block} .who .n,.who .r,header .demo{display:none} main{padding:16px 14px 48px}
@@ -130,3 +130,9 @@ table.list th{padding:12px 14px;background:var(--bg)} table.list td{padding:10px
   .bar-filters{flex-wrap:wrap} .bar-filters .topsearch{flex:1 1 100%;order:-1} .bar-filters .seg{flex-wrap:wrap}
   .hero>div:last-child{text-align:left!important}
 }
+.ask{background:linear-gradient(135deg,rgba(124,58,237,.06),rgba(8,145,178,.05) 70%),var(--card)}
+.exq{font-size:12.5px;padding:4px 10px;border-radius:999px}
+.answer{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.big-answer{font-size:17px;font-weight:600;margin:0 0 6px}
+.ask input{min-width:0}
+.work{min-width:0} .work>main{min-width:0;max-width:100%}

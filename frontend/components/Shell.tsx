@@ -28,6 +28,7 @@ const ICONS: Record<string, string> = {
   customers: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
   activity: "M22 12h-4l-3 9L9 3l-3 9H2",
   insights: "M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2zM19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z",
+  feedback: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 10h.01M12 10h.01M16 10h.01",
   recommendations: "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
   integrations: "M8 7h8M8 17h8M4 7a1 1 0 1 0 0 .1M20 7a1 1 0 1 0 0 .1M4 17a1 1 0 1 0 0 .1M20 17a1 1 0 1 0 0 .1M12 7v10",
   audit: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",

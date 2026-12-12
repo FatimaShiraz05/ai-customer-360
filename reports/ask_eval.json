@@ -1,0 +1,462 @@
+{
+  "model": "qwen2.5-coder:1.5b-ask-v2",
+  "dev": {
+    "n": 35,
+    "ai_accuracy": 0.914,
+    "keywords_accuracy": 0.6,
+    "app_accuracy": 0.914,
+    "ai_failures": 0,
+    "results": [
+      {
+        "question": "How much did we sell last month?",
+        "expected": "sales_total",
+        "ai": "sales_total",
+        "ai_error": null,
+        "keywords": "sales_total",
+        "app": "sales_total"
+      },
+      {
+        "question": "What's our revenue for the past 30 days?",
+        "expected": "sales_total",
+        "ai": "sales_total",
+        "ai_error": null,
+        "keywords": "sales_total",
+        "app": "sales_total"
+      },
+      {
+        "question": "Total turnover this year please",
+        "expected": "sales_total",
+        "ai": "sales_total",
+        "ai_error": null,
+        "keywords": "sales_total",
+        "app": "sales_total"
+      },
+      {
+        "question": "How much money came in from retail shops this quarter?",
+        "expected": "sales_total",
+        "ai": "sales_total",
+        "ai_error": null,
+        "keywords": "sales_total",
+        "app": "sales_total"
+      },
+      {
+        "question": "Give me the sales figure for office clients",
+        "expected": "sales_total",
+        "ai": "sales_by_segment",
+        "ai_error": null,
+        "keywords": "sales_total",
+        "app": "sales_by_segment"
+      },
+      {
+        "question": "Which clients spend the most with us?",
+        "expected": "top_customers",
+        "ai": "top_customers",
+        "ai_error": null,
+        "keywords": null,
+        "app": "top_customers"
+      },
+      {
+        "question": "List our 10 biggest accounts",
+        "expected": "top_customers",
+        "ai": "top_customers",
+        "ai_error": null,
+        "keywords": null,
+        "app": "top_customers"
+      },
+      {
+        "question": "Who bought the most in the last 6 months?",
+        "expected": "top_customers",
+        "ai": "top_customers",
+        "ai_error": null,
+        "keywords": "top_customers",
+        "app": "top_customers"
+      },
+      {
+        "question": "Best customers in the cafe segment",
+        "expected": "top_customers",
+        "ai": "top_customers",
+        "ai_error": null,
+        "keywords": "top_customers",
+        "app": "top_customers"
+      },
+      {
+        "question": "Who are the largest restaurant buyers?",
+        "expected": "top_customers",
+        "ai": "top_customers",
+        "ai_error": null,
+        "keywords": null,
+        "app": "top_customers"
+      },
+      {
+        "question": "Break down revenue by segment",
+        "expected": "sales_by_segment",
+        "ai": "sales_by_segment",
+        "ai_error": null,
+        "keywords": "sales_by_segment",
+        "app": "sales_by_segment"
+      },
+      {
+        "question": "Which kind of customer is worth the most to us?",
+        "expected": "sales_by_segment",
+        "ai": "top_customers",
+        "ai_error": null,
+        "keywords": null,
+        "app": "top_customers"
+      },
+      {
+        "question": "Compare sales across segments for this year",
+        "expected": "sales_by_segment",
+        "ai": "sales_by_segment",
+        "ai_error": null,
+        "keywords": "sales_by_segment",
+        "app": "sales_by_segment"
+      },
+      {
+        "question": "What share of sales does each segment have?",
+        "expected": "sales_by_segment",
+        "ai": "sales_by_segment",
+        "ai_error": null,
+        "keywords": "sales_by_segment",
+        "app": "sales_by_segment"
+      },
+      {
+        "question": "Sales per segment last quarter",
+        "expected": "sales_by_segment",
+        "ai": "sales_by_segment",
+        "ai_error": null,
+        "keywords": "sales_by_segment",
+        "app": "sales_by_segment"
+      },
+      {
+        "question": "Who is likely to stop ordering?",
+        "expected": "churn_customers",
+        "ai": "churn_customers",
+        "ai_error": null,
+        "keywords": "churn_customers",
+        "app": "churn_customers"
+      },
+      {
+        "question": "Show customers we might lose",
+        "expected": "churn_customers",
+        "ai": "churn_customers",
+        "ai_error": null,
+        "keywords": "churn_customers",
+        "app": "churn_customers"
+      },
+      {
+        "question": "Which office customers are at risk?",
+        "expected": "churn_customers",
+        "ai": "churn_customers",
+        "ai_error": null,
+        "keywords": "churn_customers",
+        "app": "churn_customers"
+      },
+      {
+        "question": "List the high churn accounts",
+        "expected": "churn_customers",
+        "ai": "churn_customers",
+        "ai_error": null,
+        "keywords": "churn_customers",
+        "app": "churn_customers"
+      },
+      {
+        "question": "Which clients have gone quiet and stopped buying?",
+        "expected": "churn_customers",
+        "ai": "churn_customers",
+        "ai_error": null,
+        "keywords": "churn_customers",
+        "app": "churn_customers"
+      },
+      {
+        "question": "How many clients do we have in total?",
+        "expected": "customer_count",
+        "ai": "customer_count",
+        "ai_error": null,
+        "keywords": null,
+        "app": "customer_count"
+      },
+      {
+        "question": "Number of cafe customers",
+        "expected": "customer_count",
+        "ai": "customer_count",
+        "ai_error": null,
+        "keywords": null,
+        "app": "customer_count"
+      },
+      {
+        "question": "Count the inactive customers",
+        "expected": "customer_count",
+        "ai": "customer_count",
+        "ai_error": null,
+        "keywords": "customer_count",
+        "app": "customer_count"
+      },
+      {
+        "question": "How many retail accounts are there?",
+        "expected": "customer_count",
+        "ai": "customer_count",
+        "ai_error": null,
+        "keywords": null,
+        "app": "customer_count"
+      },
+      {
+        "question": "How big is our customer base?",
+        "expected": "customer_count",
+        "ai": "customer_count",
+        "ai_error": null,
+        "keywords": null,
+        "app": "customer_count"
+      },
+      {
+        "question": "Are customers happy with us?",
+        "expected": "sentiment",
+        "ai": "sentiment",
+        "ai_error": null,
+        "keywords": "sentiment",
+        "app": "sentiment"
+      },
+      {
+        "question": "What do people grumble about in support tickets?",
+        "expected": "sentiment",
+        "ai": "sentiment",
+        "ai_error": null,
+        "keywords": null,
+        "app": "sentiment"
+      },
+      {
+        "question": "How is customer mood in restaurant messages?",
+        "expected": "sentiment",
+        "ai": "sentiment",
+        "ai_error": null,
+        "keywords": null,
+        "app": "sentiment"
+      },
+      {
+        "question": "Main reasons for negative feedback this month",
+        "expected": "sentiment",
+        "ai": "sentiment",
+        "ai_error": null,
+        "keywords": "sentiment",
+        "app": "sentiment"
+      },
+      {
+        "question": "Is sentiment getting worse?",
+        "expected": "sentiment",
+        "ai": "sentiment",
+        "ai_error": null,
+        "keywords": "sentiment",
+        "app": "sentiment"
+      },
+      {
+        "question": "Which tickets are still unresolved?",
+        "expected": "open_cases",
+        "ai": "open_cases",
+        "ai_error": null,
+        "keywords": "open_cases",
+        "app": "open_cases"
+      },
+      {
+        "question": "Show support cases waiting more than a week",
+        "expected": "open_cases",
+        "ai": "open_cases",
+        "ai_error": null,
+        "keywords": null,
+        "app": "open_cases"
+      },
+      {
+        "question": "Any open complaints older than 30 days?",
+        "expected": "open_cases",
+        "ai": "churn_customers",
+        "ai_error": null,
+        "keywords": "sentiment",
+        "app": "churn_customers"
+      },
+      {
+        "question": "What cases has nobody closed yet?",
+        "expected": "open_cases",
+        "ai": "open_cases",
+        "ai_error": null,
+        "keywords": null,
+        "app": "open_cases"
+      },
+      {
+        "question": "Pending support requests from cafes",
+        "expected": "open_cases",
+        "ai": "open_cases",
+        "ai_error": null,
+        "keywords": null,
+        "app": "open_cases"
+      }
+    ]
+  },
+  "holdout": {
+    "n": 20,
+    "ai_accuracy": 0.9,
+    "keywords_accuracy": 0.4,
+    "app_accuracy": 0.9,
+    "ai_failures": 1,
+    "results": [
+      {
+        "question": "What did we invoice in total over the last two months?",
+        "expected": "sales_total",
+        "ai": "sales_total",
+        "ai_error": null,
+        "keywords": null,
+        "app": "sales_total"
+      },
+      {
+        "question": "Revenue from workshops this year",
+        "expected": "sales_total",
+        "ai": "sales_total",
+        "ai_error": null,
+        "keywords": "sales_total",
+        "app": "sales_total"
+      },
+      {
+        "question": "How much have cafes paid us since January?",
+        "expected": "sales_total",
+        "ai": "sales_total",
+        "ai_error": null,
+        "keywords": "sales_total",
+        "app": "sales_total"
+      },
+      {
+        "question": "Who are our three most valuable clients?",
+        "expected": "top_customers",
+        "ai": "top_customers",
+        "ai_error": null,
+        "keywords": null,
+        "app": "top_customers"
+      },
+      {
+        "question": "Rank the office customers by how much they ordered",
+        "expected": "top_customers",
+        "ai": "sales_by_segment",
+        "ai_error": null,
+        "keywords": "sales_total",
+        "app": "sales_by_segment"
+      },
+      {
+        "question": "Name the customer with the highest spend",
+        "expected": "top_customers",
+        "ai": "top_customers",
+        "ai_error": null,
+        "keywords": null,
+        "app": "top_customers"
+      },
+      {
+        "question": "Which segment generates the least sales?",
+        "expected": "sales_by_segment",
+        "ai": "sales_by_segment",
+        "ai_error": null,
+        "keywords": "sales_by_segment",
+        "app": "sales_by_segment"
+      },
+      {
+        "question": "Show me revenue for each customer type",
+        "expected": "sales_by_segment",
+        "ai": "sales_by_segment",
+        "ai_error": null,
+        "keywords": "sales_total",
+        "app": "sales_by_segment"
+      },
+      {
+        "question": "Which segment grew the most?",
+        "expected": "sales_by_segment",
+        "ai": "sales_by_segment",
+        "ai_error": null,
+        "keywords": "sales_by_segment",
+        "app": "sales_by_segment"
+      },
+      {
+        "question": "Which accounts are in danger of churning?",
+        "expected": "churn_customers",
+        "ai": "churn_customers",
+        "ai_error": null,
+        "keywords": "churn_customers",
+        "app": "churn_customers"
+      },
+      {
+        "question": "Customers that may not reorder soon",
+        "expected": "churn_customers",
+        "ai": "churn_customers",
+        "ai_error": null,
+        "keywords": null,
+        "app": "churn_customers"
+      },
+      {
+        "question": "Who are the risky restaurant accounts?",
+        "expected": "churn_customers",
+        "ai": "churn_customers",
+        "ai_error": null,
+        "keywords": null,
+        "app": "churn_customers"
+      },
+      {
+        "question": "How many customers are in the office segment?",
+        "expected": "customer_count",
+        "ai": "customer_count",
+        "ai_error": null,
+        "keywords": "customer_count",
+        "app": "customer_count"
+      },
+      {
+        "question": "Total number of accounts we serve",
+        "expected": "customer_count",
+        "ai": "customer_count",
+        "ai_error": null,
+        "keywords": null,
+        "app": "customer_count"
+      },
+      {
+        "question": "What is the general tone of customer messages?",
+        "expected": "sentiment",
+        "ai": "sentiment",
+        "ai_error": null,
+        "keywords": null,
+        "app": "sentiment"
+      },
+      {
+        "question": "Top complaint topics in the last 90 days",
+        "expected": "sentiment",
+        "ai": null,
+        "ai_error": "AI picked an unknown category (customer_complaints)",
+        "keywords": "top_customers",
+        "app": "top_customers"
+      },
+      {
+        "question": "Are retail customers unhappy?",
+        "expected": "sentiment",
+        "ai": "sentiment",
+        "ai_error": null,
+        "keywords": "sentiment",
+        "app": "sentiment"
+      },
+      {
+        "question": "How many cases are still waiting for an answer?",
+        "expected": "open_cases",
+        "ai": "open_cases",
+        "ai_error": null,
+        "keywords": null,
+        "app": "open_cases"
+      },
+      {
+        "question": "Old support tickets that are not resolved",
+        "expected": "open_cases",
+        "ai": "open_cases",
+        "ai_error": null,
+        "keywords": null,
+        "app": "open_cases"
+      },
+      {
+        "question": "Show unresolved issues for cafe customers",
+        "expected": "open_cases",
+        "ai": "open_cases",
+        "ai_error": null,
+        "keywords": "open_cases",
+        "app": "open_cases"
+      }
+    ]
+  },
+  "seconds_per_question": 1.72
+}

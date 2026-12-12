@@ -11,6 +11,7 @@ export const NAV: [string, string, string | string[]][] = [
   ["customers", "Customer 360", "view_customers"],
   ["activity", "Customer activity", "view_customers"],
   ["insights", "AI insights", ["view_customers", "view_ai_quality"]],
+  ["feedback", "Feedback & sentiment", "view_customers"],
   ["recommendations", "Recommendations", "decide_recommendation"],
   ["integrations", "Integrations", "view_integrations"],
   ["audit", "Security & audit", "view_audit"],

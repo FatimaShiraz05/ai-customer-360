@@ -14,11 +14,73 @@ function Insights({ kind }: { kind: string }) {
   const s = useSession();
   return (
     <>
-      <h1>AI insights</h1>
+      <div className="hello"><h1>AI insights</h1>
+        <p className="muted">Ask about your customers in plain English, check what the models flagged, and see how accurate they are.</p></div>
+      {s.can("view_customers") && <Ask />}
       {s.can("view_customers") && <Evidence kind={kind} />}
       {s.can("view_ai_quality") ? <Quality />
         : <p className="small muted">Model quality reports are shown to sales managers, analysts and the platform admin.</p>}
     </>
+  );
+}
+
+const BY: Record<string, string> = {
+  ai: "read by the local AI model", keywords: "read by keyword rules (the AI was not used or failed)", you: "question type chosen by you",
+};
+
+function Ask() {
+  const [text, setText] = useState("");
+  const [res, setRes] = useState<any>(null);
+  const [err, setErr] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const send = async (question: string, intent?: string) => {
+    if (question.trim().length < 3) return;
+    setBusy(true); setErr(null);
+    try { setRes(await post("/api/ask", { question, intent })); } catch (e) { setErr(e); }
+    setBusy(false);
+  };
+  const examples: string[] = res?.examples || ["What were total sales in the last 90 days?", "Who are our top 5 customers this year?",
+    "Which cafe customers might leave us?", "What are customers complaining about lately?"];
+  return (
+    <div className="card ask" style={{ marginBottom: 14 }}>
+      <div className="chead"><h2>Ask about your customers</h2><span className="small muted">plain English</span></div>
+      <form className="row" style={{ flexWrap: "nowrap" }} onSubmit={e => { e.preventDefault(); send(text); }}>
+        <input type="text" value={text} onChange={e => setText(e.target.value)} maxLength={300} placeholder="e.g. Which restaurant customers might leave us?"
+          aria-label="Your question" style={{ flex: 1 }} />
+        <button disabled={busy || text.trim().length < 3}>{busy ? "Thinking…" : "Ask"}</button>
+      </form>
+      <div className="legend" style={{ marginTop: 8 }}>
+        {examples.slice(0, 7).map(x => <button key={x} type="button" className="ghost exq" onClick={() => { setText(x); send(x); }}>{x}</button>)}
+      </div>
+      <div aria-live="polite">
+        <ErrorBox error={err} />
+        {res && <div className="answer">
+          <p className="big-answer">{res.text}</p>
+          {res.intent && <p className="small muted">
+            I read this as <b>{res.intent_label}</b>
+            {res.filters.segment && <> · segment <b>{res.filters.segment}</b></>}
+            {res.filters.band && <> · <b>{res.filters.band}</b> risk</>}
+            {res.filters.days && <> · last <b>{res.filters.days}</b> days</>}
+            {res.filters.limit && <> · top <b>{res.filters.limit}</b></>}
+            {" "}({BY[res.read_by]}{res.read_by === "ai" ? ", " + res.model_version : ""}). Numbers counted by code.
+            {res.ai_error && <> AI note: {res.ai_error}.</>}</p>}
+          <div className="row small">
+            <label htmlFor="fix">{res.intent ? "Read it wrong? Answer it as:" : "Pick what you meant:"}</label>
+            <select id="fix" value="" onChange={e => e.target.value && send(res.question, e.target.value)}>
+              <option value="">choose a question type…</option>
+              {Object.entries(res.intents).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}</select>
+          </div>
+          {res.rows?.length > 0 && <div className="scroll" style={{ marginTop: 10 }}><table>
+            <thead><tr>{res.head.map((h: string) => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>{res.rows.map((r: any[], i: number) => <tr key={i}>{r.map((c, j) => <td key={j}>
+              {c && typeof c === "object" ? <Link href={`/customer/?n=${encodeURIComponent(c.n)}`}>{c.name}</Link> : c}</td>)}</tr>)}</tbody>
+          </table></div>}
+          {res.more > 0 && <p className="small muted">{res.more} more not shown.</p>}
+          {res.definition && <p className="small muted">{res.definition} Window: {res.window}. Data as of {res.as_of}
+            {res.scope === "assigned" ? "; only customers assigned to you" : ""}.</p>}
+        </div>}
+      </div>
+    </div>
   );
 }
 
