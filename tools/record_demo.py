@@ -1,11 +1,11 @@
-"""Record the demo walkthrough as a captioned video (no voice), following docs/DEMO_SCRIPT.md.
+"""Record the demo walkthrough as a captioned video (no voice) and refresh the README screenshots.
 
-Needs: `python run_demo.py` running (http://127.0.0.1:8813), Ollama with gemma3:1b, Google Chrome, ffmpeg on PATH,
-and `pip install playwright` (drives the installed Chrome; no browser or ffmpeg download). Frames are screenshots
-taken several times a second and joined by ffmpeg with their real timings.
-Usage: python tools/record_demo.py [--staging-url URL]
-Writes dist/demo/ai-customer-360-demo.mp4. Everything shown is fictional demo data.
-Note: the CRM-deletion step removes one fictional customer from the local demo database; `python build_demo.py` resets it.
+Needs: the app running on http://127.0.0.1:8813 (e.g. `C360_DB=<copy of data/c360.db> python run_demo.py`; use a copy,
+because the CRM-deletion step removes one fictional customer), Ollama with gemma3:1b (briefs) and qwen2.5-coder:1.5b
+(Ask), Google Chrome, ffmpeg on PATH, and `pip install playwright` (drives the installed Chrome; no downloads).
+Frames are screenshots taken several times a second and joined by ffmpeg with their real timings.
+Usage: python tools/record_demo.py [--staging-url URL] [--shots]
+Writes dist/demo/ai-customer-360-demo.mp4; with --shots also docs/screenshots/*.jpg. Everything shown is fictional.
 """
 import argparse
 import re
@@ -19,7 +19,9 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = "http://127.0.0.1:8813"
 OUT = ROOT / "dist" / "demo"
+SHOTS = ROOT / "docs" / "screenshots"
 SIZE = {"width": 1280, "height": 720}
+TAKE_SHOTS = False
 
 CAPTION_JS = """(t) => {
   let b = document.getElementById('demo-caption');
@@ -32,7 +34,6 @@ CAPTION_JS = """(t) => {
   }
   b.textContent = t; b.style.display = t ? 'block' : 'none';
 }"""
-
 
 FRAMES = []          # (path, time.monotonic())
 
@@ -58,15 +59,28 @@ def hold(page, secs, until=None):
 
 
 def cap(page, text, secs=4.0):
-    """Show a caption at the bottom of the page and hold it for `secs` seconds."""
     page.evaluate(CAPTION_JS, text)
     hold(page, secs)
+
+
+def shot(page, name, full=False):
+    """README screenshot without the caption box."""
+    if not TAKE_SHOTS:
+        return
+    page.evaluate(CAPTION_JS, "")
+    page.screenshot(path=str(SHOTS / name), type="jpeg", quality=82, full_page=full)
 
 
 def scroll(page, dy, steps=6):
     for _ in range(steps):
         page.mouse.wheel(0, dy / steps)
         hold(page, 0.25)
+
+
+def go(page, path):
+    page.goto(LOCAL + path)
+    page.wait_for_load_state("networkidle")
+    hold(page, 0.6)
 
 
 def encode(dst):
@@ -93,15 +107,34 @@ def sign_in(page, who):
 
 
 def main():
+    global TAKE_SHOTS
     ap = argparse.ArgumentParser()
     ap.add_argument("--staging-url", default="")
+    ap.add_argument("--shots", action="store_true", help="also refresh docs/screenshots")
     a = ap.parse_args()
+    TAKE_SHOTS = a.shots
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "frames").mkdir(parents=True)
+    if TAKE_SHOTS:
+        for old in SHOTS.glob("*.jpg"):
+            old.unlink()
 
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
+        if TAKE_SHOTS:          # dark mode and phone views first (before the demo sync changes the data)
+            for scheme, size, path, name in (("dark", SIZE, "/overview/", "13_dark_overview.jpg"),
+                                             ("light", {"width": 390, "height": 844}, "/sales/", "14_mobile_sales.jpg")):
+                c2 = browser.new_context(viewport=size, bypass_csp=True, color_scheme=scheme)
+                pg = c2.new_page()
+                pg.set_default_timeout(60_000)
+                sign_in(pg, "Ben")
+                pg.goto(LOCAL + path)
+                pg.wait_for_load_state("networkidle")
+                pg.wait_for_timeout(800)
+                pg.screenshot(path=str(SHOTS / name), type="jpeg", quality=82)
+                c2.close()
+            FRAMES.clear()      # sign_in() filmed these screens; they are not part of the video
         ctx = browser.new_context(viewport=SIZE, bypass_csp=True, accept_downloads=True, color_scheme="light")
         page = ctx.new_page()
         page.set_default_timeout(120_000)
@@ -110,42 +143,47 @@ def main():
         if a.staging_url:
             page.goto(a.staging_url)
             page.wait_for_load_state("networkidle")
-            cap(page, "AI Customer 360: one workspace for a B2B customer's CRM, orders and support history. "
+            cap(page, "Nexus 360: one workspace for a B2B company's customers: CRM, orders and support messages. "
                       "All data here is fictional.", 5)
             cap(page, "This copy runs on AWS Lambda (Singapore). Sign-in is Firebase Authentication "
                       "(email or Google).", 5)
-            page.goto(a.staging_url.rstrip("/") + "/api/health")
-            cap(page, "Live health check from the AWS deployment: staging environment, churn model version.", 4)
 
-        # 2. Identity and roles
-        page.goto(LOCAL + "/")
-        page.wait_for_load_state("networkidle")
+        # 2. Roles
+        go(page, "/")
+        shot(page, "01_sign_in.jpg")
         cap(page, "For the walkthrough, the local copy uses fictional demo users with different roles "
                   "(no passwords in this mode).", 5)
-        sign_in(page, "Chen")
-        page.goto(LOCAL + "/customers/")
-        page.wait_for_load_state("networkidle")
-        cap(page, "Chen is a support agent: the server shows him only the 28 customers assigned to him.", 5)
-        page.goto(LOCAL + "/customer/?n=A0002")
-        page.wait_for_load_state("networkidle")
-        cap(page, "Opening a customer that is not assigned to him gives 'not found', and the attempt is logged.", 5)
 
-        # 3. Customer 360 profile
+        # 3. Overview
         sign_in(page, "Ben")
-        page.goto(LOCAL + "/customers/")
+        go(page, "/overview/")
+        shot(page, "02_overview.jpg")
+        cap(page, "Ben is a sales manager. The overview shows revenue, customers, churn risk and support "
+                  "sentiment from the real demo database.", 6)
+        page.get_by_role("button", name="24M").click()
         page.wait_for_load_state("networkidle")
-        page.get_by_label("Search customers").fill("A0099")
-        page.keyboard.press("Enter")
-        page.wait_for_load_state("networkidle")
-        cap(page, "Ben is a sales manager. He searches for customer A0099.", 3)
-        page.goto(LOCAL + "/customer/?n=A0099")
-        page.wait_for_load_state("networkidle")
-        cap(page, "One page joins the CRM account, opportunities, cases and activities with ERP orders.", 5)
+        cap(page, "Date range 3, 6, 12 or 24 months. Every number has a definition and a source.", 4)
         scroll(page, 700)
-        cap(page, "Every record links back to its source record in the CRM.", 4)
+        cap(page, "Segments and churn risk bands. Colours were checked for colour-blind readers.", 4)
         scroll(page, -700)
 
-        # 4. Grounded AI brief
+        # 4. Sales analytics
+        go(page, "/sales/")
+        shot(page, "03_sales.jpg")
+        cap(page, "Sales analytics: by month, segment and region, compared with the same days of the year before.", 6)
+        scroll(page, 600)
+        cap(page, "Under each chart, 'Show the numbers' opens the same data as a table.", 4)
+
+        # 5. Customer list + profile
+        go(page, "/customers/")
+        page.get_by_role("button", name="High risk").click()
+        page.wait_for_load_state("networkidle")
+        hold(page, 1)
+        shot(page, "04_customers_high_risk.jpg")
+        cap(page, "Customer list with one-click risk filters, search, segment and owner.", 5)
+        go(page, "/customer/?n=A0099")
+        shot(page, "05_customer_profile.jpg")
+        cap(page, "Customer 360 profile: sales, orders, open cases, churn estimate and a suggested next step.", 6)
         page.get_by_role("button", name="Generate customer brief").click()
         cap(page, "Generating a customer brief with a local AI model (gemma3:1b via Ollama)...", 3)
         again = page.get_by_role("button", name="Generate again")
@@ -153,66 +191,69 @@ def main():
             raise SystemExit("the AI brief did not finish in 3 minutes (is Ollama running?)")
         cap(page, "Numbers in the brief are written by code. The AI only summarises messages, and every "
                   "sentence must cite this customer's records or it is dropped.", 7)
-        cap(page, "Checked by hand: 20 of 23 AI sentences were accurate. Each line is tagged AI or code "
-                  "and can be flagged as wrong.", 6)
 
-        # 5. NLP and churn
-        page.goto(LOCAL + "/insights/")
-        page.wait_for_load_state("networkidle")
-        cap(page, "AI insights: sentiment and intent models with held-out accuracy and model versions.", 5)
-        scroll(page, 900)
-        cap(page, "Churn = no order in the next 90 days. Trained on older months, tested once on later months: "
-                  "PR-AUC 0.93 vs 0.90 for a simple rule score.", 7)
-        cap(page, "It is decision support with listed limitations, not a verdict.", 4)
-
-        # 6. KPIs, Snowflake, analyst export
-        page.goto(LOCAL + "/overview/")
-        page.wait_for_load_state("networkidle")
-        cap(page, "Executive overview: every KPI has a definition, source, time window and update time.", 5)
-        page.get_by_text("Definition & source").first.click()
-        hold(page, 1.5)
-        page.get_by_label("Segment").select_option("Cafe")
-        page.wait_for_load_state("networkidle")
-        cap(page, "Filtered to the Cafe segment. These charts come from Snowflake views through a read-only role.", 5)
-        scroll(page, 900)
+        # 6. Ask in plain English
+        go(page, "/insights/")
+        page.get_by_label("Your question").fill("Which restaurant customers are likely to stop ordering?")
+        page.get_by_role("button", name="Ask", exact=True).click()
+        page.get_by_text("I read this as").first.wait_for()
         hold(page, 1)
-        sign_in(page, "Devi")
-        page.goto(LOCAL + "/overview/")
-        page.wait_for_load_state("networkidle")
-        scroll(page, 1400)
-        with page.expect_download():
-            page.get_by_role("button", name="Export segment table (CSV)").click()
-        cap(page, "Devi is an analyst: she sees aggregates only. The CSV export has no customer rows, "
-                  "and the export is logged.", 5)
+        shot(page, "06_ask.jpg")
+        cap(page, "Ask in plain English. A local AI only picks the question type; code runs the database query "
+                  "and writes the answer.", 7)
+        cap(page, "Tested on 20 new questions: the AI read 18 correctly. If it is wrong, one click corrects it.", 5)
 
-        # 7. Integrations, failure handling, CRM deletions, audit
+        # 7. Feedback & sentiment
+        go(page, "/feedback/")
+        shot(page, "07_feedback.jpg")
+        cap(page, "Feedback & sentiment: every support message labelled by AI, with themes and the latest "
+                  "negative messages.", 6)
+
+        # 8. Notifications + reports
+        page.get_by_role("button", name=re.compile("Notifications")).click()
+        hold(page, 1)
+        shot(page, "08_notifications.jpg")
+        cap(page, "Alerts are built from the data: stale sync, high-risk customers, cancel threats, old cases.", 5)
+        page.keyboard.press("Escape")
+        go(page, "/reports/")
+        shot(page, "09_reports.jpg")
+        cap(page, "Reports download as CSV for Excel or Google Sheets. Each download is written to the audit log.", 5)
+
+        # 9. Access control
+        sign_in(page, "Chen")
+        go(page, "/customers/")
+        cap(page, "Chen is a support agent: the server shows him only the customers assigned to him.", 5)
+        go(page, "/customer/?n=A0002")
+        cap(page, "Opening a customer that is not assigned to him gives 'not found', and the attempt is logged.", 5)
+
+        # 10. Integrations, failure handling, audit
         sign_in(page, "Farid")
-        page.goto(LOCAL + "/integrations/")
-        page.wait_for_load_state("networkidle")
+        go(page, "/integrations/")
         cap(page, "Integrations: the Dynamics 365 connector (simulated Dataverse API), read-only, "
                   "with checkpoints for incremental sync.", 5)
         page.get_by_label("Simulate").select_option("table_down")
         page.get_by_role("button", name="Sync now").click()
-        hold(page, 4)
+        done = page.get_by_role("button", name="Sync now")
+        hold(page, 60, until=lambda: done.count() > 0 and done.is_enabled())
+        hold(page, 1)
+        shot(page, "10_integrations.jpg")
         cap(page, "If one CRM table fails, the others still sync and the run is marked partial.", 5)
-        page.get_by_label("Simulate").select_option("crm_delete")
-        page.get_by_role("button", name="Sync now").click()
-        hold(page, 4)
-        cap(page, "A customer deleted in the CRM is removed here at the next sync, with its scores and briefs.", 5)
-        scroll(page, 900)
-        cap(page, "Analytics warehouse: Snowflake role, query time and credits used against a hard 5-credit cap.", 5)
         sign_in(page, "Aisha")
-        page.goto(LOCAL + "/audit/")
-        page.wait_for_load_state("networkidle")
-        cap(page, "Aisha (org admin) sees access failures, alerts and the append-only audit log.", 6)
+        go(page, "/audit/")
+        shot(page, "11_security.jpg")
+        cap(page, "Aisha (org admin) sees access failures, alerts and the append-only audit log.", 5)
+        go(page, "/settings/")
+        shot(page, "12_settings.jpg")
+        cap(page, "Settings: members and a clear grid of what each role may do.", 4)
 
-        # 8. Close
-        cap(page, "Stack: Next.js, FastAPI, Firebase Auth, AWS Lambda + Secrets Manager, Snowflake. "
-                  "Only Dynamics 365 is simulated. 98 automated tests run in GitHub CI.", 7)
+        # 11. Close
+        cap(page, "Stack: Next.js, FastAPI, Firebase Auth, AWS Lambda, Snowflake, local AI via Ollama. "
+                  "Only Dynamics 365 is simulated. 115 automated tests run in GitHub CI.", 7)
         cap(page, "Source code and README: github.com/FatimaShiraz05/ai-customer-360", 4)
-
         ctx.close()
+
         browser.close()
+
     dst = OUT / "ai-customer-360-demo.mp4"
     encode(dst)
     print(dst, f"{dst.stat().st_size / 1e6:.1f} MB, {len(FRAMES)} frames, "

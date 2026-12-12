@@ -6,17 +6,19 @@ One screen where a sales or support employee opens a business customer and sees 
 support messages, the sentiment and intent of those messages, a churn estimate with its reasons, and a short
 AI brief in which every point links back to the record it came from.
 
-**Demo video (3 min, captions, no sound):** [ai-customer-360-demo.mp4](https://github.com/FatimaShiraz05/ai-customer-360/releases/download/v1.0-demo/ai-customer-360-demo.mp4)
+**Demo video (3.5 min, captions, no sound):** [ai-customer-360-demo.mp4](https://github.com/FatimaShiraz05/ai-customer-360/releases/download/v1.1-demo/ai-customer-360-demo.mp4)
 (recorded automatically by [tools/record_demo.py](tools/record_demo.py) on the fictional demo data).
 
 > **Demo with fictional data.** Two made-up companies, 210 made-up customers, synthetic orders and messages.
 > Dynamics 365 is **simulated** by a small fake Dataverse API. The web app is **Next.js/React** and sign-in is
-> **Firebase Authentication** (ID token verified by the API). The Snowflake layer (views, read-only role, cost cap,
-> loader) and the AWS staging stack (Lambda, API Gateway, Secrets Manager, alarms, budget) are written and tested
-> offline but not yet run against a Snowflake or AWS account; see
+> **Firebase Authentication** (ID token verified by the API). The AWS staging stack (Lambda, API Gateway, Secrets
+> Manager, alarms, budget) is deployed, and the Snowflake layer was run on a Snowflake trial account; see
 > [what is real and what is simulated](#what-is-real-and-what-is-simulated).
 
-![Executive overview](docs/screenshots/2_overview.jpg)
+The interface is called **Nexus 360**: a dark sidebar, a light (or dark) workspace, and charts drawn from the real demo
+database. Chart colours were checked with a colour-blindness validator, and every chart has a "Show the numbers" table.
+
+![Executive overview](docs/screenshots/02_overview.jpg)
 
 ## Problem and users
 
@@ -40,22 +42,28 @@ estimate with confidence and model version → accept a suggestion or create a f
 
 | | |
 |---|---|
-| ![Sign in](docs/screenshots/1_sign_in.jpg) Dev sign-in with demo users (no passwords) | ![Customers](docs/screenshots/3_customers_high_risk.jpg) Customer directory, filtered to high risk |
-| ![Profile](docs/screenshots/4_customer_profile.jpg) Customer 360 profile with an evidence-linked brief | ![Recommendations](docs/screenshots/5_recommendations.jpg) Recommendations with evidence |
-| ![AI quality](docs/screenshots/6_ai_quality.jpg) AI quality: per-class F1, PR-AUC, calibration | ![Integrations](docs/screenshots/7_integrations.jpg) Sync history with a simulated partial failure |
-| ![Activity](docs/screenshots/8_activity.jpg) Customer activity: orders, cases and CRM activities, newest first | ![AI insights](docs/screenshots/9_ai_insights_evidence.jpg) AI insights: each label with its message, confidence, model version and a flag button |
-| ![Security](docs/screenshots/10_security.jpg) Security & audit: alerts, access failures, users and roles | |
+| ![Sign in](docs/screenshots/01_sign_in.jpg) Dev sign-in with demo users (no passwords) | ![Sales](docs/screenshots/03_sales.jpg) Sales analytics: month, segment, region, vs the same days a year before |
+| ![Customers](docs/screenshots/04_customers_high_risk.jpg) Customer list, one click to high risk | ![Profile](docs/screenshots/05_customer_profile.jpg) Customer 360 profile: tiles, suggested next step, evidence-linked brief |
+| ![Ask](docs/screenshots/06_ask.jpg) Ask in plain English: the AI picks the question type, code answers | ![Feedback](docs/screenshots/07_feedback.jpg) Feedback & sentiment: by month, segment, theme and intent |
+| ![Notifications](docs/screenshots/08_notifications.jpg) Notifications worked out from the data (shown in the app only) | ![Reports](docs/screenshots/09_reports.jpg) Reports: CSV downloads, each one audited |
+| ![Integrations](docs/screenshots/10_integrations.jpg) Integrations: a simulated table failure gives a partial sync | ![Security](docs/screenshots/11_security.jpg) Security & audit: alerts, access failures, users and roles |
+| ![Settings](docs/screenshots/12_settings.jpg) Settings: members and what each role may do | ![Dark mode](docs/screenshots/13_dark_overview.jpg) Dark mode (follows the system setting) |
+| ![Phone](docs/screenshots/14_mobile_sales.jpg) Phone width (390 px): every page fits without sideways scrolling | |
 
 ### Pages (all from the guide)
 
 | Page | Who sees it | What it has |
 |---|---|---|
 | Executive overview | sales manager, analyst, executive, org admin | KPI cards (definition, source, window, updated), segment filter, monthly sales, sentiment, themes of negative messages, health by segment, sync freshness, aggregate export |
+| Sales analytics | sales manager, analyst, executive, org admin | Sales, orders, buying customers and average order vs the same days of the previous period; monthly bars by segment; by segment and region; top customers (only for roles that may open customers) |
 | Customers | sales manager, support agent (assigned only) | Search, risk/segment/owner filters, pagination, owner, last activity |
 | Customer 360 profile | same | Brief, churn estimate with reasons, orders, opportunities, contacts, cases with labels, suggestions, tasks, timeline, CRM links |
 | Customer activity | same | All orders, cases, calls, emails, meetings, filterable by type, period and customer, with source links |
-| AI insights | sales manager and support agent (evidence list); sales manager, analyst and platform admin (quality reports) | Messages needing attention with themes, confidence and model version; flag wrong labels; NLP, churn and brief evaluations |
+| AI insights | sales manager and support agent (evidence list); sales manager, analyst and platform admin (quality reports) | **Ask in plain English** (7 question types; the local model qwen2.5-coder:1.5b picks the type, code runs the query and writes the answer; 18 of 20 new test questions read correctly, 8 of 20 with keyword rules alone; one click corrects it; on AWS, where there is no local model, the keyword rules are used). Messages needing attention with themes, confidence and model version; flag wrong labels; NLP, churn and brief evaluations |
+| Feedback & sentiment | sales manager, support agent | Sentiment by month, donut, themes of negative messages, by segment (click to filter), intents, latest negative messages |
 | Recommendations | sales manager, support agent | Accept, dismiss, or route to support; each with evidence |
+| Reports | sales manager, analyst | CSV: segment health, monthly sales, sentiment by month (aggregates); customers at risk (sales manager only, scoped). Every download is audited and counted in the export alert |
+| Notifications (bell) | everyone, by role | Stale sync, high-risk customers, cancel threats in 14 days, cases open over 7 days, waiting suggestions, low-confidence AI labels. Shown in the app only; nothing is sent |
 | Integrations | platform admin, org admin | Columns read, checkpoints, last successful sync, failed runs, sync with failure simulation |
 | Security & audit | org admin, platform admin | Alerts, access failures, exports, users and roles (org admin can change role or deactivate), append-only audit log |
 | Settings | platform admin, org admin | Churn threshold (platform admin), model versions, stale-data limit, retention settings |
@@ -149,7 +157,7 @@ All `/api` routes except dev sign-in need `Authorization: Bearer <token>` and `X
 * The CRM client secret stays on the server and is never logged; the adapter has no write methods and the fake API refuses writes.
 * The AI never sees contact emails or other customers. Text in customer messages is passed as data.
 
-`pytest` runs **98 tests**, all passing ([test report](reports/test_report.txt)). The ones the project guide asks for:
+`pytest` runs **115 tests**, all passing ([test report](reports/test_report.txt)). The ones the project guide asks for:
 
 | Guide test | Test(s) |
 |---|---|
@@ -233,7 +241,7 @@ pip install -r requirements.txt
 python build_demo.py                                 # ~25 s: data, fake CRM sync, NLP, churn models
 cd frontend && npm ci && npm run build && cd ..      # Next.js static build into frontend/out
 uvicorn app:app --port 8810                          # open http://127.0.0.1:8810 (dev sign-in)
-pytest -q                                            # 98 tests
+pytest -q                                            # 115 tests
 ```
 
 ### Sign in with Firebase
@@ -285,6 +293,9 @@ Everything in [`aws/`](aws). **Deployed on 11 Dec 2026** to `ap-southeast-1` (Si
 the CloudShell in the AWS console (no local AWS CLI). Checked live: health 200, pages served with the CSP header,
 `/api/customers` without a token 401, the passwordless dev login 404, the Firebase config served, a manual run of the
 daily retention event (`{"ok": true}`), and the USD 5 monthly budget in place. The staging URL is shared on request.
+**Updated on 13 Dec 2026** to the Nexus 360 interface (release `v1.1-staging`, `update-stack` with the previous
+parameters): health 200, the new pages 200, data endpoints 401 without a token, dev login 404, Lambda code size equal to
+the zip.
 
 1. `npm run build` in `frontend/`, then `python aws/build_lambda.py` makes `dist/lambda.zip` (Linux wheels fetched with
    pip, no Docker; a fresh fictional database). A ready-made zip is attached to each GitHub release. Real people are let
@@ -325,8 +336,8 @@ fictional data and not for real use; production would move the app tables to a m
   models and their evaluation, the LLM brief and its checks, the Next.js UI, Firebase ID-token verification.
 * **Simulated / fictional:** all companies, customers, orders and messages; the Dynamics 365 environment (fake API).
   The local demo can use dev sign-in (no passwords); Firebase sign-in was also tested live (11 Dec 2026).
-* **Written and tested without an account:** the Snowflake setup, loader, views and adapter; the AWS staging stack (see above).
-* **Not connected yet:** an AWS account (the staging stack above is written and tested offline); a Snowflake account.
+* **Run on real accounts:** the AWS staging stack (deployed 11 Dec 2026, updated 13 Dec 2026) and the Snowflake layer
+  (a 30-day trial account, 11 Dec 2026; see above). Locally the curated views run in SQLite by default.
 
 ## Limitations and next steps
 
