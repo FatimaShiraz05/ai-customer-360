@@ -363,6 +363,174 @@ def export_segments(c: Ctx = Depends(ctx)):
                     headers={"Content-Disposition": f'attachment; filename="segment_health_{c.org_id}_{AS_OF}.csv"'})
 
 
+# ------------------------------------------------------------------ sales analytics, reports, notifications
+def _sales_rows(org_id, start_day, end_day, segment=""):
+    so, so_a = seg_filter(org_id, segment, "o.account_number")
+    return con.execute(f"""SELECT o.order_date, o.amount_sen, o.account_number, a.segment, a.region, a.name
+        FROM orders o JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
+        WHERE o.org_id=? AND o.order_date BETWEEN ? AND ?{so}""", (org_id, start_day, end_day, *so_a)).fetchall()
+
+
+def _shift_month(ym, k):
+    y, m = int(ym[:4]), int(ym[5:7]) + k
+    while m <= 0:
+        y, m = y - 1, m + 12
+    while m > 12:
+        y, m = y + 1, m - 12
+    return f"{y:04d}-{m:02d}"
+
+
+@app.get("/api/sales")
+def sales_analytics(c: Ctx = Depends(ctx), months: int = 12, segment: str = ""):
+    """Sales by month and segment, by region, order size, and the same window one period earlier. Amounts in RM."""
+    c.require("view_overview")
+    if months not in RANGES:
+        raise HTTPException(400, f"months must be one of {RANGES}")
+    segs = [r[0] for r in con.execute("SELECT DISTINCT segment FROM accounts WHERE org_id=? ORDER BY 1", (c.org_id,))]
+    if segment and segment not in segs:
+        raise HTTPException(400, "unknown segment")
+    start = month_start(months)
+    # like for like: the window `months` months earlier, ending on the same day of the month as the data date
+    prev_start = _shift_month(start, -months)
+    prev_end = f"{_shift_month(AS_OF.strftime('%Y-%m'), -months)}-{min(AS_OF.day, 28):02d}"
+    cur = _sales_rows(c.org_id, start + "-01", AS_OF.isoformat(), segment)
+    prev = _sales_rows(c.org_id, prev_start + "-01", prev_end, segment)
+    tot = lambda rs: round(sum(r[1] for r in rs) / 100)  # noqa: E731
+    by_month = {}
+    for d, sen, _n, seg, _r, _nm in cur:
+        m = by_month.setdefault(d[:7], {"month": d[:7], "orders": 0, "total": 0, "partial": d[:7] == AS_OF.strftime("%Y-%m")})
+        m[seg] = m.get(seg, 0) + sen / 100
+        m["total"] += sen / 100
+        m["orders"] += 1
+    monthly = []
+    for k in sorted(by_month):
+        m = by_month[k]
+        monthly.append({**{x: round(v) if isinstance(v, float) else v for x, v in m.items()}, "avg_order": round(m["total"] / m["orders"])})
+    region, seg_tot, cust = {}, {}, {}
+    for _d, sen, n, seg, reg, nm in cur:
+        region[reg] = region.get(reg, 0) + sen
+        seg_tot[seg] = seg_tot.get(seg, 0) + sen
+        cust.setdefault(n, {"account_number": n, "name": nm, "segment": seg, "sales_rm": 0, "orders": 0})
+        cust[n]["sales_rm"] += sen
+        cust[n]["orders"] += 1
+    top = sorted(cust.values(), key=lambda x: -x["sales_rm"])[:10]
+    for t in top:
+        t["sales_rm"] = round(t["sales_rm"] / 100)
+    cur_total, prev_total = tot(cur), tot(prev)
+    return {"months": months, "range_options": list(RANGES), "range_start": start, "segment": segment, "segment_options": segs,
+            "as_of": AS_OF.isoformat(), "series": [x for x in segs if x in seg_tot] if not segment else [segment],
+            "totals": {"sales_rm": cur_total, "orders": len(cur), "customers": len(cust),
+                       "avg_order_rm": round(cur_total / len(cur)) if cur else 0,
+                       "previous": {"sales_rm": prev_total, "orders": len(prev), "from": prev_start + "-01", "to": prev_end},
+                       "change": round((cur_total - prev_total) / prev_total, 3) if prev_total else None},
+            "monthly": monthly,
+            "by_segment": sorted(({"name": k, "sales_rm": round(v / 100)} for k, v in seg_tot.items()), key=lambda x: -x["sales_rm"]),
+            "by_region": sorted(({"name": k, "sales_rm": round(v / 100)} for k, v in region.items()), key=lambda x: -x["sales_rm"]),
+            "top_customers": top if can(c.role, "view_customers") and c.accounts() is None else None,
+            "definitions": {"sales": "Sum of order amounts by order date (orders table, synced from the ERP/CRM).",
+                            "previous": "Compared with the same number of days just before the window (so a half-finished month is matched by the same days a period earlier).",
+                            "partial": "The current month is not finished, so it is shown lighter."}}
+
+
+REPORTS = {
+    "segments": ("Segment health", "Customers, risk and churn estimate per segment. Aggregates only.", "export_aggregate"),
+    "sales": ("Monthly sales by segment", "Sales and orders per month and segment for the last 24 months. Aggregates only.", "export_aggregate"),
+    "sentiment": ("Support sentiment by month", "Negative, neutral and positive message counts per month. Aggregates only.", "export_aggregate"),
+    "churn_customers": ("Customers at risk (customer level)", "One row per customer with segment, owner and churn estimate. "
+                        "Contains customer names: handle with care.", "view_customers"),
+}
+
+
+@app.get("/api/reports")
+def list_reports(c: Ctx = Depends(ctx)):
+    return {"reports": [{"id": k, "title": t, "about": a, "allowed": can(c.role, perm) and (k != "churn_customers" or can(c.role, "export_aggregate")),
+                         "customer_level": k == "churn_customers"} for k, (t, a, perm) in REPORTS.items()], "as_of": AS_OF.isoformat()}
+
+
+def _csv(name, header, data, c, detail=None):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(header)
+    w.writerows(data)
+    audit(con, c.user_id, c.org_id, "export_report", f"report:{name}", "allowed", {"rows": len(data), **(detail or {})})
+    return Response(buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{name}_{c.org_id}_{AS_OF}.csv"'})
+
+
+@app.get("/api/export/report/{name}.csv")
+def export_report(name: str, c: Ctx = Depends(ctx)):
+    """Downloads for the Reports page. Every download is audited; customer-level data needs both permissions."""
+    if name not in REPORTS:
+        raise HTTPException(404, "unknown report")
+    c.require("export_aggregate", f"report:{name}")
+    if name == "segments":
+        d = WAREHOUSE.segment_health(c.org_id)
+        return _csv(name, ["segment", "accounts", "high_risk", "medium_risk", "inactive", "avg_churn_estimate"],
+                    [[x["segment"], x["accounts"], x["high_risk"], x["medium_risk"], x["inactive"], x["avg_churn_estimate"]] for x in d], c)
+    if name == "sales":
+        r = con.execute("""SELECT substr(o.order_date,1,7), a.segment, COUNT(*), ROUND(SUM(o.amount_sen)/100.0)
+            FROM orders o JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
+            WHERE o.org_id=? AND substr(o.order_date,1,7) >= ? GROUP BY 1, 2 ORDER BY 1, 2""", (c.org_id, month_start(24))).fetchall()
+        return _csv(name, ["month", "segment", "orders", "sales_rm"], [[m, s, n, int(v)] for m, s, n, v in r], c)
+    if name == "sentiment":
+        r = con.execute("""SELECT substr(k.opened,1,7), SUM(n.sentiment='negative'), SUM(n.sentiment='neutral'), SUM(n.sentiment='positive')
+            FROM cases k JOIN case_nlp n ON n.org_id=k.org_id AND n.case_crm_id=k.crm_id WHERE k.org_id=? GROUP BY 1 ORDER BY 1""",
+                        (c.org_id,)).fetchall()
+        return _csv(name, ["month", "negative", "neutral", "positive"], [list(x) for x in r], c)
+    c.require("view_customers", f"report:{name}")
+    allowed = c.accounts()
+    r = [x for x in con.execute("""SELECT a.account_number, a.name, a.segment, a.region, a.owner_name, s.band, s.probability
+            FROM accounts a LEFT JOIN churn_scores s ON s.org_id=a.org_id AND s.account_number=a.account_number
+            WHERE a.org_id=? ORDER BY COALESCE(s.probability,-1) DESC""", (c.org_id,)).fetchall()
+         if allowed is None or x[0] in allowed]
+    return _csv(name, ["account_number", "name", "segment", "region", "owner", "churn_band", "churn_estimate"],
+                [[*x[:6], round(x[6], 3) if x[6] is not None else ""] for x in r], c, {"customer_level": True})
+
+
+@app.get("/api/notifications")
+def notifications(c: Ctx = Depends(ctx)):
+    """Alerts worked out by code from the current data, filtered by what the role may see. Nothing is sent anywhere."""
+    out = []
+    f = freshness(c.org_id)
+    if f["stale"] and (can(c.role, "view_overview") or can(c.role, "view_integrations")):
+        out.append({"id": "stale_sync", "level": "bad", "title": "CRM data may be out of date",
+                    "detail": f"No successful sync in the last {int(f['stale_after_hours'])} hours (last: {f['last_success'] or 'never'}).",
+                    "href": "/integrations/" if can(c.role, "view_integrations") else "/overview/", "count": 1})
+    if can(c.role, "view_customers"):
+        allowed = c.accounts()
+        sc, sa = ("", []) if allowed is None else (f" AND a.account_number IN ({','.join('?' * len(allowed))})", sorted(allowed))
+        high = con.execute(f"""SELECT COUNT(*) FROM churn_scores s JOIN accounts a ON a.org_id=s.org_id AND a.account_number=s.account_number
+                               WHERE s.org_id=? AND s.band='high'{sc}""", (c.org_id, *sa)).fetchone()[0]
+        if high:
+            out.append({"id": "high_risk", "level": "bad", "title": f"{high} customers at high churn risk",
+                        "detail": "Model estimate of no order in the next 90 days.", "href": "/customers/?band=high", "count": high})
+        since = (AS_OF - timedelta(days=13)).isoformat()
+        threats = con.execute(f"""SELECT COUNT(*) FROM cases k JOIN case_nlp n ON n.org_id=k.org_id AND n.case_crm_id=k.crm_id
+            JOIN accounts a ON a.org_id=k.org_id AND a.crm_id=k.account_crm_id
+            WHERE k.org_id=? AND n.intent='cancel_threat' AND k.opened >= ?{sc}""", (c.org_id, since, *sa)).fetchone()[0]
+        if threats:
+            out.append({"id": "cancel_threats", "level": "bad", "title": f"{threats} messages threatening to leave (14 days)",
+                        "detail": "Labelled by the intent model; open each one to check.", "href": "/insights/?kind=attention", "count": threats})
+        old = con.execute(f"""SELECT COUNT(*) FROM cases k JOIN accounts a ON a.org_id=k.org_id AND a.crm_id=k.account_crm_id
+            WHERE k.org_id=? AND k.status='open' AND k.opened <= ?{sc}""", (c.org_id, (AS_OF - timedelta(days=7)).isoformat(), *sa)).fetchone()[0]
+        if old:
+            out.append({"id": "old_cases", "level": "warn", "title": f"{old} support cases open for more than 7 days",
+                        "detail": "Long-open cases are one of the churn warning signs.", "href": "/activity/?type=case&days=365", "count": old})
+    if can(c.role, "decide_recommendation"):
+        allowed = c.accounts()
+        recs = sum(1 for (n,) in con.execute("SELECT account_number FROM recommendations WHERE org_id=? AND status='open'", (c.org_id,))
+                   if allowed is None or n in allowed)
+        if recs:
+            out.append({"id": "open_recs", "level": "info", "title": f"{recs} suggested next steps waiting",
+                        "detail": "Accept to create a task, or dismiss.", "href": "/recommendations/", "count": recs})
+    if can(c.role, "view_ai_quality"):
+        low = con.execute("SELECT COUNT(*) FROM case_nlp WHERE org_id=? AND (intent_conf < 0.5 OR sentiment_conf < 0.5)", (c.org_id,)).fetchone()[0]
+        if low:
+            out.append({"id": "low_conf", "level": "info", "title": f"{low} AI labels with low confidence (all messages)",
+                        "detail": "Worth a human check before acting on them.", "href": "/insights/?kind=low_confidence", "count": low})
+    return {"items": out, "as_of": AS_OF.isoformat()}
+
+
 # ------------------------------------------------------------------ customers
 @app.get("/api/customers")
 def customers(c: Ctx = Depends(ctx), q: str = "", band: str = "", segment: str = "", owner: str = "",

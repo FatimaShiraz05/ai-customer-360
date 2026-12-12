@@ -7,7 +7,7 @@ export const rm = (n: number) => "RM " + Number(n).toLocaleString("en-MY", { max
 export const pct = (p?: number | null) => (p == null ? "–" : Math.round(p * 100) + "%");
 export const mon = (m: string) =>
   new Date(m + "-01T00:00:00").toLocaleString("en", { month: "short" }) + (m.endsWith("-01") ? " " + m.slice(2, 4) : "");
-export const label = (s?: string) => (s || "").replace("_", " ");
+export const label = (s?: string) => (s || "").replace(/_/g, " ");
 
 const ICON: Record<string, string> = {
   high: "▲", negative: "▲", cancel_threat: "▲", failed: "✕", denied: "✕", medium: "●", partial: "●", complaint: "●",

@@ -9,10 +9,12 @@ export type Me = { user_id: string; name: string; email: string; orgs: Org[] };
 export const NAV: [string, string, string | string[]][] = [
   ["overview", "Overview", "view_overview"],
   ["customers", "Customer 360", "view_customers"],
+  ["sales", "Sales analytics", "view_overview"],
   ["activity", "Customer activity", "view_customers"],
   ["insights", "AI insights", ["view_customers", "view_ai_quality"]],
   ["feedback", "Feedback & sentiment", "view_customers"],
   ["recommendations", "Recommendations", "decide_recommendation"],
+  ["reports", "Reports", "export_aggregate"],
   ["integrations", "Integrations", "view_integrations"],
   ["audit", "Security & audit", "view_audit"],
   ["settings", "Settings", "view_settings"],
