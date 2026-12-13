@@ -1,8 +1,10 @@
 """AWS Lambda entry point (behind an API Gateway HTTP API). Serves the API and the built Next.js pages.
 
-Cold start: read secrets from Secrets Manager, copy the bundled demo database to /tmp (Lambda's only writable disk),
-then import the FastAPI app. Staging limitation: each Lambda instance has its own copy of the database, so changes
-(decisions, audit events) last only while that instance is warm. Production would use a managed database.
+Cold start: read secrets from Secrets Manager, then pick the database and import the FastAPI app.
+  * database_url in the secret (Supabase Postgres): one lasting database shared by every Lambda instance. On the very
+    first start the tables are created and the bundled fictional seed is copied in; later starts change nothing.
+  * otherwise: the bundled demo database is copied to /tmp (Lambda's only writable disk). Each instance then has its
+    own copy, so changes last only while that instance is warm. The public demo uses this on purpose (reset every 30 min).
 """
 import os
 import shutil
@@ -18,18 +20,6 @@ _last_reset = time.monotonic()
 
 def _prepare():
     os.environ.setdefault("HOME", "/tmp")                 # Snowflake connector writes a cache under HOME
-    seed = Path(os.environ.get("C360_SEED_DB", ROOT / "seed" / "c360.db"))
-    db = Path(os.environ.setdefault("C360_DB", "/tmp/c360.db"))
-    if not db.exists():
-        db.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(seed, db)
-    if os.environ.get("C360_INVITES") and not PUBLIC_DEMO:   # set at deploy time, so no email is inside the package
-        import sqlite3
-
-        from c360 import invites
-        con = sqlite3.connect(db)
-        invites.add(con, invites.parse(os.environ["C360_INVITES"]))
-        con.close()
     arn = os.environ.get("C360_SECRET_ARN")
     if arn:
         from c360 import aws_secrets
@@ -37,6 +27,26 @@ def _prepare():
         os.environ["C360_TOKEN_SECRET"] = s["token_secret"]
         if s["snowflake_key_file"]:
             os.environ["SNOWFLAKE_PRIVATE_KEY_FILE"] = s["snowflake_key_file"]
+        if s["database_url"] and not PUBLIC_DEMO:          # the public demo always stays on its resettable SQLite copy
+            os.environ["C360_DATABASE_URL"] = s["database_url"]
+    seed = Path(os.environ.get("C360_SEED_DB", ROOT / "seed" / "c360.db"))
+    url = os.environ.get("C360_DATABASE_URL")
+    if url:
+        from c360 import db, pg
+        pg.seed_if_empty(url, db.SCHEMA, seed)
+        target = url
+    else:
+        db_file = Path(os.environ.setdefault("C360_DB", "/tmp/c360.db"))
+        if not db_file.exists():
+            db_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(seed, db_file)
+        target = str(db_file)
+    if os.environ.get("C360_INVITES") and not PUBLIC_DEMO:   # set at deploy time, so no email is inside the package
+        from c360 import db, invites
+        con = db.connect(target)
+        invites.add(con, invites.parse(os.environ["C360_INVITES"]))
+        con.commit()
+        con.close()
 
 
 _prepare()

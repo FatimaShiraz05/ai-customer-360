@@ -1,11 +1,11 @@
 """The security tests listed in the project guide, run against the real API (TestClient)."""
-import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from c360 import security
+import rawdb  # noqa: E402
 
 
 def test_no_token_is_rejected(client):
@@ -60,7 +60,7 @@ def test_user_in_two_orgs_sees_only_the_org_in_header(client, login):
 
 def test_support_agent_sees_only_assigned_customers(client, login, demo_db):
     h = login("u-chen", "org-a")
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     mine = {r[0] for r in con.execute("SELECT account_number FROM assignments WHERE user_id='u-chen'")}
     lst = client.get("/api/customers?size=100", headers=h).json()
     assert lst["scope"] == "assigned" and {i["account_number"] for i in lst["items"]} == mine
@@ -90,16 +90,16 @@ def test_role_limits(client, login, user, method, path, body):
 
 def test_denials_are_audited(client, login, demo_db):
     client.post("/api/integrations/sync", headers=login("u-evan", "org-a"), json={"simulate": "none"})
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     row = con.execute("SELECT actor, action, outcome FROM audit_events WHERE actor='u-evan' ORDER BY event_id DESC LIMIT 1").fetchone()
     assert row == ("u-evan", "run_sync", "denied")
 
 
 def test_audit_log_is_append_only(demo_db):
-    con = sqlite3.connect(demo_db)
-    with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+    con = rawdb.connect(demo_db)
+    with pytest.raises(rawdb.DB_ERRORS, match="append-only"):
         con.execute("UPDATE audit_events SET outcome='allowed'")
-    with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+    with pytest.raises(rawdb.DB_ERRORS, match="append-only"):
         con.execute("DELETE FROM audit_events")
     con.rollback()
     con.close()
@@ -110,7 +110,7 @@ def test_export_is_aggregate_only_and_audited(client, login, demo_db):
     assert r.status_code == 200
     body = r.text
     assert body.splitlines()[0] == "segment,accounts,high_risk,medium_risk,inactive,avg_churn_estimate"
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     names = [n for (n,) in con.execute("SELECT name FROM accounts")]
     assert not any(n in body for n in names)                     # no customer rows
     assert "Factory" not in body                                 # no other-org segments
@@ -133,7 +133,7 @@ def test_logs_and_audit_contain_no_secrets(client, login, demo_db):
     h = login("u-ben", "org-a")
     token = h["Authorization"][7:]
     client.get("/api/customers/A0001", headers=h)
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     dump = " ".join(str(x) for row in con.execute("SELECT * FROM audit_events") for x in row)
     dump += " ".join(str(x) for row in con.execute("SELECT * FROM sync_runs") for x in row)
     for secret in (token, m.SECRET, "demo-secret", "not-the-secret"):
@@ -162,7 +162,7 @@ def test_end_to_end_employee_journey(client, login, demo_db):
     assert all(s.split(":")[0] in ("orders", "health", "case") for bl in b["bullets"] for s in bl["sources"])
     t = client.post("/api/customers/A0006/tasks", headers=h, json={"title": "Call about late delivery", "due_days": 2}).json()
     assert t["assignee"] == "u-ben"
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     acts = {r[0] for r in con.execute("SELECT action FROM audit_events WHERE actor='u-ben' AND resource='account:A0006'")}
     assert {"view_customer", "generate_brief", "create_task"} <= acts
 

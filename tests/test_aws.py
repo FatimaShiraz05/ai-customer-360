@@ -10,6 +10,9 @@ from pathlib import Path
 import pytest
 
 from c360 import aws_secrets
+import rawdb  # noqa: E402
+
+pytestmark = rawdb.skip_on_pg("Lambda package and public demo run on the bundled SQLite seed")
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "aws" / "template.yaml"

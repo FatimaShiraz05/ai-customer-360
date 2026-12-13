@@ -8,6 +8,8 @@ pytest>=8
 httpx>=0.27
 snowflake-connector-python>=3.12
 mangum>=0.19
+psycopg[binary]>=3.2
 # dev/test only
 pyyaml>=6
+pgserver>=0.1  # throwaway local Postgres for the C360_TEST_PG=1 test run
 cfn-lint>=1.0

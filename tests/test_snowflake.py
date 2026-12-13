@@ -9,6 +9,7 @@ import pytest
 
 import snowflake_load
 from c360.warehouse import SnowflakeWarehouse, SqliteWarehouse, WarehouseError
+import rawdb  # noqa: E402
 
 SF = Path(__file__).resolve().parents[1] / "snowflake"
 
@@ -21,7 +22,7 @@ def statements(name):
 def snowflake_views_on_sqlite(demo_db):
     """Build the RAW tables from the demo data exactly as snowflake_load sends them, then create the Snowflake
     CURATED views on top (dialect swaps only: TO_CHAR -> substr, schema names dropped, SECURE dropped)."""
-    src = sqlite3.connect(demo_db)
+    src = rawdb.connect(demo_db)
     sf = sqlite3.connect(":memory:")
     for stmt in statements("02_raw_tables.sql"):
         stmt = re.sub(r"C360\.RAW\.", "", stmt)
@@ -45,12 +46,12 @@ def snowflake_views_on_sqlite(demo_db):
 def test_snowflake_views_match_the_app_and_raw_data(demo_db, segment):
     local = SqliteWarehouse(_row_con(demo_db))
     snow = snowflake_views_on_sqlite(demo_db)
-    for org in ("org-a", "org-b"):
-        assert snow.monthly_sales(org, "2025-12", segment) == local.monthly_sales(org, "2025-12", segment)
-        assert snow.case_sentiment(org, "2025-12", segment) == local.case_sentiment(org, "2025-12", segment)
-        assert snow.segment_health(org) == local.segment_health(org)
+    for org in ("org-a", "org-b"):        # rounded to 6 decimals: Postgres sums money exactly, SQLite in floating point
+        assert _r(snow.monthly_sales(org, "2025-12", segment)) == _r(local.monthly_sales(org, "2025-12", segment))
+        assert _r(snow.case_sentiment(org, "2025-12", segment)) == _r(local.case_sentiment(org, "2025-12", segment))
+        assert _r(snow.segment_health(org)) == _r(local.segment_health(org))
     # and against the raw tables, no views at all
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     seg = " AND account_number IN (SELECT account_number FROM accounts WHERE org_id='org-a' AND segment=?)" if segment else ""
     raw = con.execute(f"SELECT substr(order_date,1,7), COUNT(*), SUM(amount_sen) FROM orders WHERE org_id='org-a' "
                       f"AND order_date >= '2025-12'{seg} GROUP BY 1 ORDER BY 1", [segment] if segment else []).fetchall()
@@ -58,15 +59,20 @@ def test_snowflake_views_match_the_app_and_raw_data(demo_db, segment):
     assert [(m["month"], m["orders"], round(m["sales_rm"] * 100)) for m in got] == [(a, b, c) for a, b, c in raw]
 
 
+def _r(rows):
+    return [{k: round(v, 6) if isinstance(v, float) else v for k, v in r.items()} for r in rows]
+
+
 def _row_con(path):
-    c = sqlite3.connect(path)
-    c.row_factory = sqlite3.Row
+    c = rawdb.connect(path)
+    if isinstance(c, sqlite3.Connection):
+        c.row_factory = sqlite3.Row
     return c
 
 
 def test_views_never_mix_organizations(demo_db):
     snow = snowflake_views_on_sqlite(demo_db)
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     for org in ("org-a", "org-b"):
         own = con.execute("SELECT COUNT(*) FROM accounts WHERE org_id=?", (org,)).fetchone()[0]
         assert sum(r["accounts"] for r in snow.segment_health(org)) == own
@@ -188,7 +194,7 @@ class LoaderCursor:
 def test_loader_refreshes_one_org_in_one_transaction(demo_db):
     log = []
     sf = type("C", (), {"cursor": lambda self: LoaderCursor(log)})()
-    counts = snowflake_load.load_org(sqlite3.connect(demo_db), sf, "org-b", now="2026-12-10T00:00:00")
+    counts = snowflake_load.load_org(rawdb.connect(demo_db), sf, "org-b", now="2026-12-10T00:00:00")
     assert log[0][0] == "BEGIN" and log[-1][0] == "COMMIT"
     deletes = [p for s, p in log if s.startswith("DELETE")]
     assert len(deletes) == 5 and all(p == ["org-b"] for p in deletes)             # never touches another org
@@ -199,5 +205,5 @@ def test_loader_rolls_back_on_failure(demo_db):
     log = []
     sf = type("C", (), {"cursor": lambda self: LoaderCursor(log, fail_on="CASES")})()
     with pytest.raises(RuntimeError):
-        snowflake_load.load_org(sqlite3.connect(demo_db), sf, "org-a")
+        snowflake_load.load_org(rawdb.connect(demo_db), sf, "org-a")
     assert log[-1][0] == "ROLLBACK" and not any(s == "COMMIT" for s, _ in log)

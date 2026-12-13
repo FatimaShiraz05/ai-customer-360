@@ -1,12 +1,12 @@
 """Plain-English questions: the AI only picks the question type; filters and every number come from code."""
 import json
-import sqlite3
 from datetime import date, timedelta
 
 import pytest
 import requests
 
 from c360 import ask
+import rawdb  # noqa: E402
 
 AS_OF = date(2026, 12, 10)
 SEGS = ["Cafe", "Office", "Restaurant", "Retail"]
@@ -52,7 +52,7 @@ def test_keyword_rules_cover_the_examples(q, intent):
 
 
 def test_answers_match_raw_tables(client, login, demo_db):
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     h = login("u-ben", "org-a")
     since = (AS_OF - timedelta(days=89)).isoformat()
     go = lambda q: client.post("/api/ask", json={"question": q}, headers=h).json()  # noqa: E731
@@ -93,7 +93,7 @@ def test_answers_match_raw_tables(client, login, demo_db):
 
 
 def test_ask_respects_access(client, login, demo_db):
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     mine = {r[0] for r in con.execute("SELECT account_number FROM assignments WHERE user_id='u-chen'")}
     d = client.post("/api/ask", json={"question": "top 20 customers this year"}, headers=login("u-chen", "org-a")).json()
     assert d["scope"] == "assigned" and {r[0]["n"] for r in d["rows"]} <= mine
@@ -102,7 +102,7 @@ def test_ask_respects_access(client, login, demo_db):
 
 
 def test_feedback_counts_match_raw_tables(client, login, demo_db):
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     d = client.get("/api/feedback?months=12", headers=login("u-ben", "org-a")).json()
     raw = dict(con.execute("""SELECT n.sentiment, COUNT(*) FROM cases k JOIN case_nlp n ON n.org_id=k.org_id AND n.case_crm_id=k.crm_id
         WHERE k.org_id='org-a' AND k.opened BETWEEN '2026-01-01' AND ? GROUP BY 1""", (AS_OF.isoformat(),)).fetchall())

@@ -1,14 +1,14 @@
 """Sales analytics, report downloads and notifications, checked against the raw tables."""
 import csv
 import io
-import sqlite3
 from datetime import date, timedelta
+import rawdb  # noqa: E402
 
 AS_OF = date(2026, 12, 10)
 
 
 def test_sales_numbers_match_raw_orders(client, login, demo_db):
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     h = login("u-ben", "org-a")
     d = client.get("/api/sales?months=6", headers=h).json()
     rows = con.execute("""SELECT o.order_date, o.amount_sen, o.account_number, COALESCE(a.segment, '(none)'), COALESCE(a.region, '(unknown)')
@@ -40,7 +40,7 @@ def test_sales_access(client, login):
 
 
 def test_report_downloads_are_permissioned_and_audited(client, login, demo_db):
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     h = login("u-ben", "org-a")
     r = client.get("/api/export/report/sales.csv", headers=h)
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
@@ -63,7 +63,7 @@ def test_report_downloads_are_permissioned_and_audited(client, login, demo_db):
 
 
 def test_notifications_follow_role_and_data(client, login, demo_db):
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     ben = {x["id"]: x for x in client.get("/api/notifications", headers=login("u-ben", "org-a")).json()["items"]}
     high = con.execute("SELECT COUNT(*) FROM churn_scores WHERE org_id='org-a' AND band='high'").fetchone()[0]
     assert ben["high_risk"]["count"] == high

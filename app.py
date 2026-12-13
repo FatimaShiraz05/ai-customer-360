@@ -28,7 +28,8 @@ from c360.warehouse import SnowflakeWarehouse, SqliteWarehouse, WarehouseError
 from c360.security import AuthError, audit, can
 
 ROOT = Path(__file__).resolve().parent
-DB_PATH = os.environ.get("C360_DB", str(ROOT / "data" / "c360.db"))
+# C360_DATABASE_URL (postgresql://..., e.g. Supabase) wins over the SQLite file in C360_DB.
+DB_PATH = os.environ.get("C360_DATABASE_URL") or os.environ.get("C360_DB", str(ROOT / "data" / "c360.db"))
 ENV = os.environ.get("C360_ENV", "demo")
 SECRET = os.environ.get("C360_TOKEN_SECRET") or security.new_secret()   # random per start unless configured
 AUTH_MODE = os.environ.get("C360_AUTH", "dev")            # "dev" (demo users, no password) or "firebase"
@@ -328,7 +329,7 @@ def customer_growth(org_id, start, segment=""):
                         FROM orders WHERE org_id=? GROUP BY account_number),
              buyers AS (SELECT DISTINCT substr(o.order_date, 1, 7) AS month, o.account_number
                         FROM orders o WHERE o.org_id=? AND substr(o.order_date, 1, 7) >= ?{so})
-        SELECT b.month, SUM(b.month = f.first_month) AS new, SUM(b.month > f.first_month) AS repeat_buyers
+        SELECT b.month, SUM(CASE WHEN b.month = f.first_month THEN 1 ELSE 0 END) AS new, SUM(CASE WHEN b.month > f.first_month THEN 1 ELSE 0 END) AS repeat_buyers
         FROM buyers b JOIN firsts f USING (account_number) GROUP BY b.month ORDER BY b.month""",
                         (org_id, org_id, start, *so_a)).fetchall()
     return [{"month": r[0], "new": r[1], "returning": r[2], "partial": r[0] == AS_OF.strftime("%Y-%m")} for r in rows_]
@@ -499,7 +500,7 @@ def export_report(name: str, c: Ctx = Depends(ctx)):
             WHERE o.org_id=? AND substr(o.order_date,1,7) >= ? GROUP BY 1, 2 ORDER BY 1, 2""", (c.org_id, month_start(24))).fetchall()
         return _csv(name, ["month", "segment", "orders", "sales_rm"], [[m, s, n, int(v)] for m, s, n, v in r], c)
     if name == "sentiment":
-        r = con.execute("""SELECT substr(k.opened,1,7), SUM(n.sentiment='negative'), SUM(n.sentiment='neutral'), SUM(n.sentiment='positive')
+        r = con.execute("""SELECT substr(k.opened,1,7), SUM(CASE WHEN n.sentiment='negative' THEN 1 ELSE 0 END), SUM(CASE WHEN n.sentiment='neutral' THEN 1 ELSE 0 END), SUM(CASE WHEN n.sentiment='positive' THEN 1 ELSE 0 END)
             FROM cases k JOIN case_nlp n ON n.org_id=k.org_id AND n.case_crm_id=k.crm_id WHERE k.org_id=? GROUP BY 1 ORDER BY 1""",
                         (c.org_id,)).fetchall()
         return _csv(name, ["month", "negative", "neutral", "positive"], [list(x) for x in r], c)
@@ -586,9 +587,10 @@ def customers(c: Ctx = Depends(ctx), q: str = "", band: str = "", segment: str =
                WHERE {' AND '.join(where)}"""
     total = con.execute(f"SELECT COUNT(*) {base}", args).fetchone()[0]
     items = rows(f"""SELECT a.account_number, a.name, a.segment, a.region, a.owner_name, a.crm_status, s.probability, s.band,
-                    MAX(COALESCE((SELECT MAX(order_date) FROM orders o WHERE o.org_id=a.org_id AND o.account_number=a.account_number),''),
-                        COALESCE((SELECT MAX(day) FROM activities x WHERE x.org_id=a.org_id AND x.account_crm_id=a.crm_id),''),
-                        COALESCE((SELECT MAX(opened) FROM cases k WHERE k.org_id=a.org_id AND k.account_crm_id=a.crm_id),'')) AS last_activity
+                    COALESCE((SELECT MAX(d) FROM (
+                        SELECT MAX(order_date) AS d FROM orders o WHERE o.org_id=a.org_id AND o.account_number=a.account_number
+                        UNION ALL SELECT MAX(day) FROM activities x WHERE x.org_id=a.org_id AND x.account_crm_id=a.crm_id
+                        UNION ALL SELECT MAX(opened) FROM cases k WHERE k.org_id=a.org_id AND k.account_crm_id=a.crm_id) t), '') AS last_activity
                     {base} ORDER BY {order} LIMIT ? OFFSET ?""", *args, size, (page - 1) * size)
     return {"total": total, "page": page, "size": size, "items": items, "scope": "all" if allowed is None else "assigned",
             "segments": [r[0] for r in con.execute("SELECT DISTINCT segment FROM accounts WHERE org_id=? ORDER BY 1", (c.org_id,))],

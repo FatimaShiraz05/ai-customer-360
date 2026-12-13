@@ -4,6 +4,7 @@ import pytest
 
 from c360 import crm_sync, db, synthetic
 from c360.mock_dataverse import FakeDataverse
+import rawdb  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -159,9 +160,8 @@ def test_change_tracking_failure_is_partial_not_silent(con, org_b):
 
 
 def test_demo_crm_delete_removes_the_customer_once(client, login, demo_db):
-    import sqlite3
     h = login("u-farid", "org-a")
-    db = sqlite3.connect(demo_db)
+    db = rawdb.connect(demo_db)
     newest = db.execute("SELECT account_number FROM accounts WHERE org_id='org-a' ORDER BY account_number DESC").fetchone()[0]
     r = client.post("/api/integrations/sync", headers=h, json={"simulate": "crm_delete"}).json()
     assert r["status"] == "success" and r["counts"]["accounts_deleted"] == 1

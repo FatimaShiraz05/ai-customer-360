@@ -145,7 +145,7 @@ def answer(con, org_id, allowed, as_of, intent, f):
         r = q(f"""SELECT a.account_number, a.name, a.segment, SUM(o.amount_sen), COUNT(*)
             FROM orders o JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
             WHERE o.org_id=? AND o.order_date BETWEEN ? AND ?{segq}{sc}
-            GROUP BY a.account_number ORDER BY 4 DESC LIMIT ?""", org_id, since, as_of.isoformat(), *sega, *sa, limit)
+            GROUP BY a.account_number, a.name, a.segment ORDER BY 4 DESC LIMIT ?""", org_id, since, as_of.isoformat(), *sega, *sa, limit)
         text = (f"Top {len(r)} {who} by sales in the last {days} days: " + ", ".join(f"{x[1]} ({_rm(x[3])})" for x in r[:3])
                 + ("…" if len(r) > 3 else ".")) if r else f"No {who} ordered in the last {days} days."
         return {"text": text, "head": ["Customer", "Segment", "Sales", "Orders"],

@@ -49,7 +49,9 @@ def run_nlp(con, org_id, model):
 
 
 def main(path=DB):
-    if Path(path).exists():
+    if db.pg.is_url(path):
+        db.pg.reset(str(path), db.SCHEMA)          # fresh fictional data: drop only the app's own tables
+    elif Path(path).exists():
         Path(path).unlink()
     con = db.connect(path)
     with con:

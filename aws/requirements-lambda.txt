@@ -5,3 +5,4 @@ mangum>=0.19
 PyJWT[crypto]>=2.8
 requests>=2.32
 snowflake-connector-python>=3.12
+psycopg[binary]>=3.2

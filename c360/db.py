@@ -1,4 +1,4 @@
-"""App database (SQLite in this demo). Every customer table carries org_id (the tenant boundary).
+"""App database: SQLite (local demo, public demo) or Postgres/Supabase when the target is a postgresql:// URL (c360/pg.py). Every customer table carries org_id (the tenant boundary).
 
 Audit events are append-only: SQLite triggers refuse UPDATE, and refuse DELETE of any row younger than 365 days
 (the retention job in c360/retention.py may only remove rows older than that).
@@ -6,6 +6,8 @@ Audit events are append-only: SQLite triggers refuse UPDATE, and refuse DELETE o
 import sqlite3
 import threading
 from pathlib import Path
+
+from c360 import pg
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS organizations (org_id TEXT PRIMARY KEY, name TEXT NOT NULL, about TEXT, status TEXT NOT NULL,
@@ -101,14 +103,14 @@ class PerThreadConnection:
     """
 
     def __init__(self, path):
-        self.path = path
+        self.path = str(path)
         self._local = threading.local()
         self._local.con = connect(path)            # creates or migrates the schema once
 
     def _con(self):
         con = getattr(self._local, "con", None)
         if con is None:
-            con = self._local.con = _open(self.path)
+            con = self._local.con = pg.PgConnection(self.path) if pg.is_url(self.path) else _open(self.path)
         return con
 
     def __getattr__(self, name):
@@ -122,6 +124,8 @@ class PerThreadConnection:
 
 
 def connect(path):
+    if pg.is_url(path):
+        return pg.connect(str(path), SCHEMA)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     con = _open(path)
     con.executescript(SCHEMA)

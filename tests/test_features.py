@@ -1,15 +1,15 @@
 """Activity feed, AI insights list, member admin, security alerts, freshness, and KPIs reconciled by hand."""
-import sqlite3
 from datetime import date, timedelta
 
 from c360 import themes
+import rawdb  # noqa: E402
 
 AS_OF = date(2026, 12, 10)
 
 
 def test_kpis_reconcile_with_raw_data(client, login, demo_db):
     """Manager KPIs must equal numbers recomputed straight from the raw tables (no views, no app code)."""
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     start, prev_start, prev_end = (AS_OF - timedelta(days=89)).isoformat(), (AS_OF - timedelta(days=179)).isoformat(), (AS_OF - timedelta(days=90)).isoformat()
     orders = con.execute("SELECT account_number, order_date, amount_sen FROM orders WHERE org_id='org-a'").fetchall()
     sales = round(sum(a for _, d, a in orders if start <= d <= AS_OF.isoformat()) / 100)
@@ -24,7 +24,7 @@ def test_kpis_reconcile_with_raw_data(client, login, demo_db):
 
 
 def test_segment_filter_only_counts_that_segment(client, login, demo_db):
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     start = (AS_OF - timedelta(days=89)).isoformat()
     exp = round(con.execute("""SELECT SUM(o.amount_sen) FROM orders o JOIN accounts a ON a.org_id=o.org_id AND a.account_number=o.account_number
                                WHERE o.org_id='org-a' AND a.segment='Cafe' AND o.order_date BETWEEN ? AND ?""",
@@ -36,7 +36,7 @@ def test_segment_filter_only_counts_that_segment(client, login, demo_db):
 
 
 def test_activity_feed_is_scoped(client, login, demo_db):
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     mine = {r[0] for r in con.execute("SELECT account_number FROM assignments WHERE user_id='u-chen'")}
     d = client.get("/api/activity?days=365&size=100", headers=login("u-chen", "org-a")).json()
     assert d["scope"] == "assigned" and d["items"] and {i["account_number"] for i in d["items"]} <= mine
@@ -77,7 +77,7 @@ def test_org_admin_manages_members_and_it_takes_effect(client, login, demo_db):
     assert client.put("/api/members/u-devi", headers=admin, json={"role": "platform_admin"}).status_code == 400
     assert client.put("/api/members/u-gina", headers=admin, json={"status": "inactive"}).status_code == 404   # other org's user
     assert client.put("/api/members/u-devi", headers=login("u-ben", "org-a"), json={"role": "org_admin"}).status_code == 403
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     assert con.execute("SELECT COUNT(*) FROM audit_events WHERE action='admin_change_member'").fetchone()[0] >= 2
 
 
@@ -102,7 +102,7 @@ def test_freshness_reports_last_success_and_failures(client, login):
 
 def test_overview_charts_reconcile_with_raw_data(client, login, demo_db):
     """Date range, new vs returning customers and churn bands, recomputed in plain Python from the raw tables."""
-    con = sqlite3.connect(demo_db)
+    con = rawdb.connect(demo_db)
     h = login("u-ben", "org-a")
     orders = con.execute("SELECT account_number, order_date FROM orders WHERE org_id='org-a'").fetchall()
     first = {}

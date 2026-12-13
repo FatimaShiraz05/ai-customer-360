@@ -179,9 +179,8 @@ def _upsert(con, org_id, table, rows, owners, synced_at):
 def run_sync(con, org_id, reader, triggered_by="system", full=False):
     """Sync all tables for one organization. Returns the sync_runs row as a dict."""
     started = now_iso()
-    cur = con.execute("INSERT INTO sync_runs (org_id, started, status, mode, triggered_by) VALUES (?,?,?,?,?)",
-                      (org_id, started, "running", "full" if full else "incremental", triggered_by))
-    run_id = cur.lastrowid
+    run_id = con.execute("INSERT INTO sync_runs (org_id, started, status, mode, triggered_by) VALUES (?,?,?,?,?) RETURNING run_id",
+                         (org_id, started, "running", "full" if full else "incremental", triggered_by)).fetchone()[0]
     con.commit()
     counts, errors = {}, {}
     owners = {}

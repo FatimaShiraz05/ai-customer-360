@@ -6,6 +6,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import backup
+import rawdb  # noqa: E402
+
+pytestmark = rawdb.skip_on_pg("file backups are for the SQLite database; Supabase has its own backups")
 
 
 def test_backup_restore_round_trip(tmp_path, demo_db):

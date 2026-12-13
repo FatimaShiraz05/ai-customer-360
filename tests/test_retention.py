@@ -1,10 +1,10 @@
 """Retention purge: removes only what is past each org's retention, never young audit rows, and records itself."""
-import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from c360 import db, retention
+import rawdb  # noqa: E402
 
 NOW = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
 
@@ -58,7 +58,7 @@ def test_purge_is_audited_and_repeatable(con):
 
 
 def test_database_refuses_to_delete_young_audit_rows(con):
-    with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+    with pytest.raises(rawdb.DB_ERRORS, match="append-only"):
         con.execute("DELETE FROM audit_events WHERE ts > ?", (iso(30),))
-    with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+    with pytest.raises(rawdb.DB_ERRORS, match="append-only"):
         con.execute("UPDATE audit_events SET outcome='denied'")

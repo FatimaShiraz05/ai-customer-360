@@ -16,7 +16,7 @@ import json
 import re
 import time
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 import requests
 
@@ -41,8 +41,8 @@ def collect(con, org_id, account_number, as_of):
     src = {}
     src[f"account:{account_number}"] = {"type": "account", "text": f"Customer {a['name']}, segment {a['segment']}, region {a['region']}, "
                                                                    f"CRM status {a['crm_status']}, owner {a['owner_name']}."}
-    o = con.execute("""SELECT COUNT(*) n, MAX(order_date) last, SUM(CASE WHEN order_date > date(?, '-90 day') THEN amount_sen END) s90
-                       FROM orders WHERE org_id=? AND account_number=?""", (as_of.isoformat(), org_id, account_number)).fetchone()
+    o = con.execute("""SELECT COUNT(*) n, MAX(order_date) last, SUM(CASE WHEN order_date > ? THEN amount_sen END) s90
+                       FROM orders WHERE org_id=? AND account_number=?""", ((as_of - timedelta(days=90)).isoformat(), org_id, account_number)).fetchone()
     if o["n"]:
         days = (as_of - date.fromisoformat(o["last"])).days
         src[f"orders:{account_number}"] = {"type": "orders", "text": f"{o['n']} orders in total. Last order on {o['last']} ({days} days ago). "
