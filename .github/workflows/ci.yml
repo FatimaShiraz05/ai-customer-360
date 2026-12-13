@@ -25,6 +25,7 @@ jobs:
       - run: ruff check .
       - run: pytest -q
       - name: Same tests on Postgres (Supabase dialect)
+        if: matrix.python != '3.13'   # pgserver has no 3.13 build yet
         run: pytest -q
         env:
           C360_TEST_PG: "1"

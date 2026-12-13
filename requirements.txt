@@ -11,5 +11,5 @@ mangum>=0.19
 psycopg[binary]>=3.2
 # dev/test only
 pyyaml>=6
-pgserver>=0.1  # throwaway local Postgres for the C360_TEST_PG=1 test run
+pgserver>=0.1; python_version < "3.13"  # throwaway local Postgres for the C360_TEST_PG=1 test run
 cfn-lint>=1.0
