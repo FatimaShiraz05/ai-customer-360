@@ -9,10 +9,12 @@ AI brief in which every point links back to the record it came from.
 **Demo video (3.5 min, captions, no sound):** [ai-customer-360-demo.mp4](https://github.com/FatimaShiraz05/ai-customer-360/releases/download/v1.1-demo/ai-customer-360-demo.mp4)
 (recorded automatically by [tools/record_demo.py](tools/record_demo.py) on the fictional demo data).
 
-**Try it live (public demo):** https://nexus-360-demo-nexus-e196.vercel.app : pick a fictional demo user, no password.
+**Try it live (public demo):** https://nexus360-demo.vercel.app : pick a fictional demo user, no password.
 The data resets every 30 minutes. A private version with Firebase sign-in (invited people only) runs at
-https://nexus-360-nexus-e196.vercel.app . Both Vercel addresses only forward requests to the app running on AWS
-(Lambda + API Gateway, Singapore); Vercel does not run the code.
+https://nexus360-secure.vercel.app . Both Vercel addresses only forward requests to the app running on AWS
+(Lambda + API Gateway, Singapore); Vercel does not run the code. HTTPS only; every response carries HSTS,
+X-Frame-Options, Permissions-Policy, COOP/CORP and a strict Content-Security-Policy (checked live on 14 Dec 2026, release
+`v1.3-staging`).
 
 > **Demo with fictional data.** Two made-up companies, 210 made-up customers, synthetic orders and messages.
 > Dynamics 365 is **simulated** by a small fake Dataverse API. The web app is **Next.js/React** and sign-in is
