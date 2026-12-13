@@ -1,0 +1,7 @@
+Paste this as ONE line into AWS CloudShell (region ap-southeast-1, Singapore). It creates the stack c360-public-demo.
+It copies the Firebase web key and the alert email from the existing c360-staging stack (nothing secret is typed here).
+Takes about 3-5 minutes. At the end it prints the public demo URL.
+
+cd ~ && Z=lambda-a261547.zip && curl -sSL -o $Z https://github.com/FatimaShiraz05/ai-customer-360/releases/download/v1.2-staging/$Z && sha256sum $Z && aws s3 cp $Z s3://c360-lambda-code-k7q2m9/$Z && curl -sSL -o t.yaml https://raw.githubusercontent.com/FatimaShiraz05/ai-customer-360/a261547/aws/template.yaml && K=$(aws cloudformation describe-stacks --stack-name c360-staging --query "Stacks[0].Parameters[?ParameterKey=='FirebaseApiKey'].ParameterValue" --output text) && E=$(aws cloudformation describe-stacks --stack-name c360-staging --query "Stacks[0].Parameters[?ParameterKey=='AlertEmail'].ParameterValue" --output text) && aws cloudformation deploy --stack-name c360-public-demo --template-file t.yaml --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM --parameter-overrides CodeBucket=c360-lambda-code-k7q2m9 CodeKey=$Z FirebaseApiKey=$K AlertEmail=$E Mode=public-demo && aws cloudformation describe-stacks --stack-name c360-public-demo --query "Stacks[0].Outputs[?OutputKey=='Url'].OutputValue" --output text; rm -f ~/lambda-*.zip ~/t.yaml
+
+Expected sha256 of the zip: 7a6af1e8c7e603b47a040b83cd202b76c8c3804a395fa2b0475c52e2ea63d3e6

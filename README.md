@@ -9,6 +9,11 @@ AI brief in which every point links back to the record it came from.
 **Demo video (3.5 min, captions, no sound):** [ai-customer-360-demo.mp4](https://github.com/FatimaShiraz05/ai-customer-360/releases/download/v1.1-demo/ai-customer-360-demo.mp4)
 (recorded automatically by [tools/record_demo.py](tools/record_demo.py) on the fictional demo data).
 
+**Try it live (public demo):** https://nexus-360-demo-nexus-e196.vercel.app : pick a fictional demo user, no password.
+The data resets every 30 minutes. A private version with Firebase sign-in (invited people only) runs at
+https://nexus-360-nexus-e196.vercel.app . Both Vercel addresses only forward requests to the app running on AWS
+(Lambda + API Gateway, Singapore); Vercel does not run the code.
+
 > **Demo with fictional data.** Two made-up companies, 210 made-up customers, synthetic orders and messages.
 > Dynamics 365 is **simulated** by a small fake Dataverse API. The web app is **Next.js/React** and sign-in is
 > **Firebase Authentication** (ID token verified by the API). The AWS staging stack (Lambda, API Gateway, Secrets
@@ -297,6 +302,14 @@ daily retention event (`{"ok": true}`), and the USD 5 monthly budget in place. T
 parameters): health 200, the new pages 200, data endpoints 401 without a token, dev login 404, Lambda code size equal to
 the zip.
 
+**Public demo stack (14 Dec 2026):** a second stack, `c360-public-demo`, from release `v1.2-staging` with the template
+parameter `Mode=public-demo`. In that mode the app refuses to start unless it uses the demo users (no Firebase, no
+passwords), ignores `InviteEmails`, and the Lambda handler copies the fresh fictional database back in every 30 minutes,
+so visitors' changes do not last. There is no model server on Lambda, so the brief falls back to the code-written version (marked `code-fallback`)
+and Ask uses the keyword rules.
+Checked live: health `env: public-demo`, demo login 200, data endpoints 401 without a token, Ask answered by keyword
+rules, brief returned as `code-fallback`. Two small Vercel projects proxy to the two stacks (`vercel.json` rewrites only), so each has a short address.
+
 1. `npm run build` in `frontend/`, then `python aws/build_lambda.py` makes `dist/lambda.zip` (Linux wheels fetched with
    pip, no Docker; a fresh fictional database). A ready-made zip is attached to each GitHub release. Real people are let
    in with the stack's `InviteEmails` parameter (`email[:role],...`), added at start-up, so no email is in the package.
@@ -336,7 +349,8 @@ fictional data and not for real use; production would move the app tables to a m
   models and their evaluation, the LLM brief and its checks, the Next.js UI, Firebase ID-token verification.
 * **Simulated / fictional:** all companies, customers, orders and messages; the Dynamics 365 environment (fake API).
   The local demo can use dev sign-in (no passwords); Firebase sign-in was also tested live (11 Dec 2026).
-* **Run on real accounts:** the AWS staging stack (deployed 11 Dec 2026, updated 13 Dec 2026) and the Snowflake layer
+* **Run on real accounts:** the AWS staging stack (deployed 11 Dec 2026, updated 13 Dec 2026), the public demo stack and
+  its Vercel proxy (14 Dec 2026) and the Snowflake layer
   (a 30-day trial account, 11 Dec 2026; see above). Locally the curated views run in SQLite by default.
 
 ## Limitations and next steps
