@@ -52,7 +52,11 @@ def test_lambda_role_is_least_privilege():
 def test_staging_settings_are_safe():
     t = load_template()["Resources"]
     env = t["Function"]["Properties"]["Environment"]["Variables"]
-    assert env["C360_AUTH"] == "firebase" and env["C360_ENV"] == "staging"
+    params = load_template()["Parameters"]
+    assert env["C360_ENV"] == {"Ref": "Mode"} and params["Mode"]["Default"] == "staging"
+    assert env["C360_AUTH"] == {"If": ["PublicDemo", "dev", "firebase"]}          # Firebase unless the public demo
+    assert env["C360_INVITES"] == {"If": ["PublicDemo", "", {"Ref": "InviteEmails"}]}   # no real emails in the public demo
+    assert set(params["Mode"]["AllowedValues"]) == {"staging", "public-demo"}
     assert "C360_TOKEN_SECRET" not in env                                     # comes from Secrets Manager, never plain env
     assert t["AppSecret"]["Properties"]["GenerateSecretString"]["GenerateStringKey"] == "token_secret"
     assert t["LogGroup"]["Properties"]["RetentionInDays"] == 30
@@ -178,3 +182,47 @@ def test_api_does_not_load_scikit_learn(tmp_path, demo_db):
     code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import app; print('sklearn' in sys.modules)"
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={**os.environ, "C360_DB": str(demo_db)}, cwd=tmp_path)
     assert r.stdout.strip().endswith("False"), r.stderr[-500:]
+
+
+PUBLIC_SCRIPT = HANDLER_SCRIPT.split("out = {}")[0] + """
+import sqlite3
+out = {}
+out["config"] = json.loads(lambda_handler.handler(event("/api/auth/config"), None)["body"])
+r = lambda_handler.handler(event("/api/dev/login", "POST", {"content-type": "application/json"}, '{"user_id": "u-ben"}'), None)
+out["dev_login"] = r["statusCode"]
+db = os.environ["C360_DB"]
+out["invited"] = sqlite3.connect(db).execute("SELECT COUNT(*) FROM users WHERE user_id LIKE 'u-invite%'").fetchone()[0]
+c = sqlite3.connect(db); c.execute("UPDATE accounts SET name='changed by a visitor' WHERE account_number='A0001'"); c.commit(); c.close()
+out["early"] = lambda_handler.reset_if_due(lambda_handler._last_reset + 60)          # 1 minute later: nothing happens
+out["due"] = lambda_handler.reset_if_due(lambda_handler._last_reset + 31 * 60)       # after 30 minutes: reset
+out["name"] = sqlite3.connect(db).execute("SELECT name FROM accounts WHERE account_number='A0001'").fetchone()[0]
+print(json.dumps(out))
+"""
+
+
+def test_public_demo_lets_demo_users_in_ignores_invites_and_resets(tmp_path, demo_db):
+    if not (ROOT / "frontend" / "out" / "index.html").exists():
+        pytest.skip("frontend not built")
+    pytest.importorskip("mangum")
+    seed = tmp_path / "seed.db"
+    shutil.copyfile(demo_db, seed)
+    env = {**os.environ, "C360_SEED_DB": str(seed), "C360_DB": str(tmp_path / "run" / "c360.db"), "C360_ENV": "public-demo",
+           "C360_AUTH": "dev", "C360_TOKEN_SECRET": "s" * 48, "C360_INVITES": "real.person@example.com"}
+    env.pop("C360_SECRET_ARN", None)
+    r = subprocess.run([sys.executable, "-c", PUBLIC_SCRIPT, str(ROOT)], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert r.returncode == 0, r.stderr[-2000:]
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert out["config"]["mode"] == "dev" and out["config"]["public_demo"] is True
+    assert out["dev_login"] == 200
+    assert out["invited"] == 0                                    # invites are ignored: no real email in the public copy
+    assert out["early"] is False and out["due"] is True
+    assert out["name"] != "changed by a visitor"                 # the seed came back
+
+
+def test_public_demo_refuses_firebase_mode_and_random_secret(tmp_path, demo_db):
+    base = {**os.environ, "C360_DB": str(demo_db), "C360_ENV": "public-demo"}
+    for extra, msg in (({"C360_AUTH": "firebase", "C360_TOKEN_SECRET": "s" * 48}, "public-demo uses the demo users"),
+                       ({"C360_AUTH": "dev", "C360_TOKEN_SECRET": ""}, "needs a configured C360_TOKEN_SECRET")):
+        r = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(ROOT)!r}); import app"],
+                           capture_output=True, text=True, env={**base, **extra}, cwd=tmp_path)
+        assert r.returncode != 0 and msg in r.stderr

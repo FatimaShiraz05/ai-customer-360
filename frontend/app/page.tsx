@@ -9,7 +9,7 @@ import { api, post, store } from "@/lib/api";
 import { friendlyFirebaseError, resetPassword, signInWithGoogle, signInWithPassword, type FirebaseWebConfig } from "@/lib/firebase";
 import { useSession } from "@/lib/session";
 
-type AuthConfig = { mode: "dev" | "firebase"; firebase: FirebaseWebConfig | null };
+type AuthConfig = { mode: "dev" | "firebase"; firebase: FirebaseWebConfig | null; public_demo?: boolean };
 
 export default function SignIn() {
   const s = useSession();
@@ -77,9 +77,13 @@ export default function SignIn() {
 
         {cfg?.mode === "dev" && (
           <>
-            <p className="muted">Development sign-in: pick a fictional demo user. There are no passwords in this mode; it exists only
-              on a local machine. The deployed version uses Firebase Authentication, and the server verifies the ID token.
-              Roles always come from the app&apos;s own membership records.</p>
+            {cfg.public_demo
+              ? <p className="muted"><b>Public demo.</b> Pick a fictional demo user to look around; there are no passwords here.
+                  Every company, customer and message is made up, and the data resets every 30 minutes. The private version
+                  uses Firebase Authentication. Roles always come from the app&apos;s own membership records.</p>
+              : <p className="muted">Development sign-in: pick a fictional demo user. There are no passwords in this mode; it exists only
+                  on a local machine. The deployed version uses Firebase Authentication, and the server verifies the ID token.
+                  Roles always come from the app&apos;s own membership records.</p>}
             <div className="users">
               {users.map(u => (
                 <button key={u.user_id} disabled={busy} onClick={() => run(async () =>

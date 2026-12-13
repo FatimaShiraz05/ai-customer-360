@@ -40,7 +40,11 @@ if _fb_file.exists() and not FIREBASE["projectId"]:
 FIREBASE_KEYS = firebase_auth.KeyCache()
 if ENV in ("staging", "production") and AUTH_MODE != "firebase":
     raise RuntimeError(f"{ENV} needs C360_AUTH=firebase")
-if ENV in ("staging", "production") and len(os.environ.get("C360_TOKEN_SECRET", "")) < 32:
+# public-demo: a hosted copy anyone may open with the fictional demo users (no password). Fictional data only, no invites,
+# and the hosting resets the database every 30 minutes (lambda_handler.py).
+if ENV == "public-demo" and AUTH_MODE != "dev":
+    raise RuntimeError("public-demo uses the demo users: C360_AUTH=dev")
+if ENV in ("staging", "production", "public-demo") and len(os.environ.get("C360_TOKEN_SECRET", "")) < 32:
     raise RuntimeError(f"{ENV} needs a configured C360_TOKEN_SECRET (Secrets Manager), not a random one per instance")
 AS_OF = synthetic.AS_OF
 
@@ -140,7 +144,7 @@ class Login(BaseModel):
 @app.get("/api/auth/config")
 def auth_config():
     """What the sign-in page should show. The Firebase web config is public (it identifies the project only)."""
-    return {"mode": AUTH_MODE, "firebase": FIREBASE if AUTH_MODE == "firebase" else None}
+    return {"mode": AUTH_MODE, "firebase": FIREBASE if AUTH_MODE == "firebase" else None, "public_demo": ENV == "public-demo"}
 
 
 class FirebaseLogin(BaseModel):

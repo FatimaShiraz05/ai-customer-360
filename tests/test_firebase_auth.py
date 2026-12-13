@@ -41,7 +41,7 @@ def test_good_token_gives_session_and_access(client, firebase_mode):
     h = {"Authorization": "Bearer " + r.json()["token"], "X-Org-Id": "org-a"}
     assert client.get("/api/overview", headers=h).status_code == 200            # role still from memberships
     assert client.get("/api/me", headers=h).json()["user_id"] == "u-ben"
-    assert client.get("/api/auth/config").json() == {"mode": "firebase", "firebase": firebase_mode.FIREBASE}
+    assert client.get("/api/auth/config").json() == {"mode": "firebase", "firebase": firebase_mode.FIREBASE, "public_demo": False}
 
 
 @pytest.mark.parametrize("token,reason", [
