@@ -88,7 +88,7 @@ flowchart LR
   end
   DV -- "OAuth client credentials<br/>read-only, $select, paging,<br/>retry + checkpoint" --> SYNC["crm_sync.py"]
   ERP --> IMP["build_demo.py import"]
-  SYNC --> DB[("App DB (SQLite)<br/>every row has org_id")]
+  SYNC --> DB[("App DB: SQLite or Supabase Postgres<br/>every row has org_id")]
   IMP --> DB
   DB --> NLP["nlp.py<br/>sentiment + intent"]
   DB --> CH["churn.py<br/>rules + tree model"]
@@ -110,7 +110,7 @@ flowchart LR
 | Firebase Auth | `C360_AUTH=firebase`: email/password or Google in the browser; the API verifies the ID token (RS256, Google's keys, audience, issuer, expiry) in `c360/firebase_auth.py`, then issues a 30-minute app session. Local demo uses `C360_AUTH=dev` (no passwords; refused in production) | Same, with the organization's Firebase project |
 | Python / FastAPI | FastAPI | same |
 | Dynamics 365 | Fake Dataverse API (`mock_dataverse.py`) | Same adapter against a real environment with an Entra app registration |
-| AWS | Laptop by default. `aws/template.yaml`: Lambda (Python 3.12) behind an API Gateway HTTP API serving the API and the pages, Secrets Manager for the session-signing key and Snowflake key, 30-day logs, error alarm, monthly budget alert | Same, plus a managed database instead of the per-instance SQLite copy |
+| AWS | Laptop by default. `aws/template.yaml`: Lambda (Python 3.12) behind an API Gateway HTTP API serving the API and the pages, Secrets Manager for the session-signing key and Snowflake key, 30-day logs, error alarm, monthly budget alert | Same. The private stack already uses a managed database (Supabase Postgres, below) |
 | Snowflake | `C360_WAREHOUSE=sqlite` (default): the same curated views in SQLite. `C360_WAREHOUSE=snowflake`: `c360/warehouse.py` reads `C360.CURATED` as read-only role `C360_APP_READER` with key-pair sign-in | Same, with the organization's Snowflake account |
 | AI | scikit-learn + local Ollama | same, or a hosted model |
 
@@ -130,7 +130,7 @@ flowchart LR
 | `recommendations`, `tasks` | id | Suggested steps (with evidence ids) and follow-up tasks; who decided and when |
 | `insight_flags` | id | "This label / estimate is wrong" flags from users |
 | `sync_runs`, `sync_checkpoints` | run_id, (org, table) | Sync history (success / partial / failed), last `modifiedon` per table |
-| `audit_events` | event_id | **Append-only** (SQLite triggers refuse UPDATE/DELETE): who, org, action, resource, allowed/denied |
+| `audit_events` | event_id | **Append-only** (SQLite triggers / a PL/pgSQL trigger on Postgres refuse UPDATE/DELETE): who, org, action, resource, allowed/denied |
 | `kpi_monthly_sales`, `kpi_case_monthly`, `kpi_segment_health` | views | Aggregates only, always grouped by org_id |
 
 ## API overview
@@ -328,7 +328,16 @@ Manager secret with a generated 64-character signing key, a 30-day log group, an
 
 **Staging limitation:** Lambda's only writable disk is `/tmp`, so each running instance starts from the bundled
 database and its changes (decisions, audit events) last only while it stays warm. That is fine for a demo of
-fictional data and not for real use; production would move the app tables to a managed database (for example RDS).
+fictional data and not for real use.
+
+**Database (14 Dec 2026).** The private stack (nexus360-secure) now keeps its data in **Supabase Postgres**: one lasting
+database shared by every Lambda instance, so decisions and audit events survive restarts. The connection string sits in the
+existing Secrets Manager secret (`database_url`), never in code or the package. On the very first start the tables are
+created and the bundled fictional seed is copied in; later starts change nothing. The Supabase Data API is switched off and
+row-level security is on, so the tables are reachable only through the app. The project is in Tokyo (ap-northeast-1) while
+Lambda is in Singapore: measured 0.16-0.21 s per health request after the first start. The public demo deliberately stays on
+its SQLite copy, which resets every 30 minutes. `c360/pg.py` runs the same SQL on both databases, and CI runs the whole test
+suite twice: on SQLite (132 passed) and on a throwaway Postgres (118 passed, 14 SQLite-only tests skipped).
 
 ## Operations
 
@@ -366,5 +375,5 @@ fictional data and not for real use; production would move the app tables to a m
   switched on in the real environment.
 * Dynamics 365 stays simulated: the Sales trial needs a card and turns into a paid subscription, so the connector is
   tested against the fake Dataverse API only.
-* Next: a managed database for the app tables (staging copies SQLite into Lambda's /tmp), a real Dataverse
+* Next: a real Dataverse
   environment with an Entra app user, scheduled sync, and monitoring of model drift and user flags.
