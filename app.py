@@ -81,14 +81,33 @@ def _auth_error(request: Request, e: AuthError):
     return JSONResponse({"detail": e.message}, status_code=e.status)
 
 
+# Sent on every response (pages and API). HSTS: browsers only ever use HTTPS for this host for 2 years (ignored on
+# plain-http localhost). COOP keeps other windows away from ours but still lets the Firebase Google sign-in popup
+# report back. Permissions-Policy switches off browser features this app never uses.
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), "
+                          "magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()",
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "X-Permitted-Cross-Domain-Policies": "none",
+}
+
+
 @app.middleware("http")
 async def _headers(request: Request, call_next):
     r = await call_next(request)
-    r.headers["X-Content-Type-Options"] = "nosniff"
-    r.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api") else r.headers.get("Cache-Control", "no-cache")
+    api = request.url.path.startswith("/api")
+    r.headers["Cache-Control"] = "no-store" if api else r.headers.get("Cache-Control", "no-cache")
     if "Content-Security-Policy" not in r.headers:
-        r.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
-    r.headers["Referrer-Policy"] = "same-origin"
+        # API answers are data, never pages: nothing may load from them or frame them.
+        r.headers["Content-Security-Policy"] = ("default-src 'none'; frame-ancestors 'none'" if api else
+                                                "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                                                "object-src 'none'; frame-ancestors 'none'; base-uri 'self'")
+    r.headers.update(SECURITY_HEADERS)
     return r
 
 
@@ -1093,7 +1112,7 @@ def page_csp(html_path):
         fb = f" https://{FIREBASE['authDomain']}" if AUTH_MODE == "firebase" and FIREBASE["authDomain"] else ""
         _csp_cache[html_path] = (
             f"default-src 'self'; script-src 'self' {hashes}" + (" https://apis.google.com" if fb else "") +
-            "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
             "; connect-src 'self'" + (" https://identitytoolkit.googleapis.com https://securetoken.googleapis.com" if fb else "") +
             ("; frame-src" + fb if fb else ""))
     return _csp_cache[html_path]
@@ -1103,7 +1122,7 @@ if (ROOT / "static").exists():
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")      # old plain-JS UI, kept for reference
 
 
-@app.get("/{path:path}", include_in_schema=False)
+@app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
 def web(path: str):
     if path.startswith("api/"):
         raise HTTPException(404)
