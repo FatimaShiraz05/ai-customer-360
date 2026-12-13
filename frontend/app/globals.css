@@ -151,3 +151,32 @@ table.list th{padding:12px 14px;background:var(--bg)} table.list td{padding:10px
 .lvl{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px} .lvl.bad{background:var(--sbad)} .lvl.warn{background:var(--swarn)} .lvl.info{background:var(--s2)}
 .perm td,.perm th{text-align:center;padding:6px 8px} .perm td:first-child,.perm th:first-child{text-align:left}
 @media (max-width:900px){.notes{position:fixed;left:4vw;right:4vw;top:58px;width:auto}}
+
+/* ---- landing page (sign-in) ---- */
+main.landing{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px;align-items:start;padding-top:44px}
+.pitch h1{font-size:34px;line-height:1.15;margin:10px 0 12px;letter-spacing:-.01em}
+.eyebrow{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);background:linear-gradient(90deg,rgba(124,58,237,.12),rgba(8,145,178,.1));padding:4px 10px;border-radius:999px}
+.lead{font-size:16.5px;color:var(--muted);max-width:62ch}
+.feats{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:12px;grid-template-columns:1fr 1fr}
+.feats li{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.fi{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;font-size:16px;color:#fff;background:linear-gradient(135deg,#7c3aed,#3b82f6 55%,#06b6d4)}
+.btnlink{display:inline-block;background:var(--accent);color:#fff;border-radius:10px;padding:10px 16px;font-weight:600}
+.btnlink:hover{text-decoration:none;filter:brightness(1.08)}
+.ghostlink{background:transparent;color:var(--accent);border:1px solid var(--line)}
+.trust{list-style:none;padding:0;margin:22px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.trust li{font-size:12.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.trust li::before{content:"✓ ";color:var(--sgood);font-weight:700}
+.signbox{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:var(--shadow);position:sticky;top:84px}
+.signbox .sh{font-size:20px;margin:0 0 8px}
+.signbox .users{grid-template-columns:1fr 1fr}
+.signbox .card.signin{max-width:none;border:0;box-shadow:none;padding:0}
+.lfoot{text-align:center;padding:0 16px 28px}
+@media (max-width:980px){main.landing{grid-template-columns:minmax(0,1fr);gap:24px;padding-top:22px}.signbox{position:static}.pitch h1{font-size:26px}}
+@media (max-width:560px){.feats,.signbox .users{grid-template-columns:1fr}}
+.how{grid-column:1/-1;margin-top:8px}
+.how h2{font-size:18px;margin:0 0 12px}
+.how ol{list-style:none;padding:0;margin:0;display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.how li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.how li p{margin:6px 0 0}
+.how .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;margin-right:8px;font-weight:700;font-size:13px;color:#fff;background:linear-gradient(135deg,#7c3aed,#06b6d4)}
+@media (max-width:760px){.how ol{grid-template-columns:1fr}}

@@ -9,6 +9,22 @@ import { api, post, store } from "@/lib/api";
 import { friendlyFirebaseError, resetPassword, signInWithGoogle, signInWithPassword, type FirebaseWebConfig } from "@/lib/firebase";
 import { useSession } from "@/lib/session";
 
+const REPO = "https://github.com/FatimaShiraz05/ai-customer-360";
+const VIDEO = REPO + "/releases/download/v1.1-demo/ai-customer-360-demo.mp4";
+const FEATURES = [
+  { i: "◎", t: "One customer, one screen", d: "Orders, support cases and CRM data together, with the source of every number." },
+  { i: "▲", t: "Churn risk with reasons", d: "An evaluated model flags who may stop ordering and says why." },
+  { i: "☺", t: "Feeling in support messages", d: "Sentiment and topic of each message, with the measured accuracy shown." },
+  { i: "?", t: "Ask in plain English", d: "AI only reads the question; code runs the query, so the numbers come from the data." },
+];
+const STEPS = [
+  { t: "Sync", d: "Accounts, contacts and cases come in from the CRM (Dynamics 365, simulated here) and every sync is checked and logged." },
+  { t: "Score", d: "Code counts sales and orders; tested models estimate churn risk and read the tone and topic of support messages." },
+  { t: "Act", d: "Each customer page shows the reasons and a suggested next step; managers see trends, exports are logged." },
+];
+const TRUST = ["HTTPS only, strict security headers", "Firebase sign-in, roles from the app", "Roles decide who sees which customers",
+  "Every export logged", "125 automated tests", "Runs on AWS Lambda (Singapore)"];
+
 type AuthConfig = { mode: "dev" | "firebase"; firebase: FirebaseWebConfig | null; public_demo?: boolean };
 
 export default function SignIn() {
@@ -43,8 +59,27 @@ export default function SignIn() {
   return (
     <>
       <Header />
-      <main id="main">
-        <h1>Sign in</h1>
+      <main id="main" className="landing">
+        <section className="pitch" aria-labelledby="pitch-h">
+          <span className="eyebrow">Customer 360 for B2B sales and support teams</span>
+          <h1 id="pitch-h">See every business customer on one screen, and who is about to stop ordering.</h1>
+          <p className="lead">Nexus 360 joins CRM records, orders and support messages for each customer: sales, churn risk with its
+            reasons, how customers feel in their messages, and a suggested next step.</p>
+          <ul className="feats">
+            {FEATURES.map(f => <li key={f.t}><span className="fi" aria-hidden="true">{f.i}</span><span><b>{f.t}</b><br /><span className="muted small">{f.d}</span></span></li>)}
+          </ul>
+          <div className="row" style={{ marginTop: 18 }}>
+            <a className="btnlink" href="#signin-h">{cfg?.public_demo ? "Try the live demo" : "Sign in"}</a>
+            <a className="btnlink ghostlink" href={VIDEO}>Watch the 3.5-min video</a>
+            <a className="btnlink ghostlink" href={REPO}>Code and test results on GitHub</a>
+          </div>
+          <ul className="trust" aria-label="How it is built">
+            {TRUST.map(t => <li key={t}>{t}</li>)}
+          </ul>
+        </section>
+
+        <section className="signbox" aria-labelledby="signin-h">
+        <h2 id="signin-h" className="sh">{cfg?.public_demo ? "Try the live demo" : "Sign in"}</h2>
         {note && <div className="banner warn">{note}</div>}
         {err && <div className="banner bad" role="alert">{err}</div>}
         <ErrorBox error={loadErr} />
@@ -96,7 +131,16 @@ export default function SignIn() {
             <p className="small muted">Ivan is deactivated: signing in as Ivan is refused (try it).</p>
           </>
         )}
+        </section>
+
+        <section className="how" aria-labelledby="how-h">
+          <h2 id="how-h">How it works</h2>
+          <ol>
+            {STEPS.map((x, i) => <li key={x.t}><span className="n">{i + 1}</span><b>{x.t}</b><p className="small muted">{x.d}</p></li>)}
+          </ol>
+        </section>
       </main>
+      <footer className="lfoot small muted">Demo project with fictional data. Built by Fatima Shiraz, Kuala Lumpur. Not a commercial product.</footer>
     </>
   );
 }
